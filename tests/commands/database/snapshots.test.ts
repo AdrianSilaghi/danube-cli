@@ -197,7 +197,7 @@ describe('database snapshots', () => {
         await expect(
           snapshotsCommand.parseAsync(['node', 'test', 'clone', 'snap-1', '--name', 'x', '--source-type', 'velero_backup']),
         ).rejects.toThrow(ExitError);
-        expect(errors.mock.calls.flat().join(' ')).toMatch(/velero_backup\) is not available for caches and databases/);
+        expect(errors.mock.calls.flat().join(' ')).toMatch(/velero_backup \(offsite backup\) clones are not available for caches and databases/);
         expect(mockPost).not.toHaveBeenCalled();
       } finally {
         errors.mockRestore();

@@ -8,7 +8,7 @@ export function requireVolumeSnapshotSource(sourceType: string): void {
   if (sourceType === CLONE_SOURCE_TYPE) return;
   console.error(chalk.red(
     sourceType === 'velero_backup'
-      ? 'Cloning from the second copy (velero_backup) is not available for caches and databases. Use volume_snapshot.'
+      ? 'velero_backup (offsite backup) clones are not available for caches and databases. Use volume_snapshot.'
       : `--source-type must be ${CLONE_SOURCE_TYPE}.`,
   ));
   process.exit(1);
