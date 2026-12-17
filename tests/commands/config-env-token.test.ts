@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readFile, writeFile, rm, mkdir, stat, chmod, readdir } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir, stat, chmod, readdir, symlink, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -151,6 +151,21 @@ describe('commands that rewrite the config file never persist the environment', 
     expect((await stat(configFile)).ino).not.toBe(before);
     expect((await stat(configFile)).mode & 0o777).toBe(0o600);
     expect((await readdir(join(testDir, '.danube'))).sort()).toEqual(['config.json']);
+  });
+
+  it('writes through a symlinked config file, leaving the link in place', async () => {
+    const real = join(testDir, 'dotfiles', 'config.json');
+    await mkdir(join(testDir, 'dotfiles'), { recursive: true });
+    await rm(configFile);
+    await writeFile(real, JSON.stringify(stored), { mode: 0o600 });
+    await symlink(real, configFile);
+    envMatchesStored();
+
+    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
+
+    expect((await lstat(configFile)).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(real, 'utf-8'))).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
+    expect(await readdir(join(testDir, 'dotfiles'))).toEqual(['config.json']);
   });
 
   it('still lets the environment token win for reads', async () => {

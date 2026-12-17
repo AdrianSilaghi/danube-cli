@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir, rm, rename } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile, mkdir, rm, rename, realpath } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 
 export interface DanubeConfig {
@@ -68,10 +69,12 @@ export async function writeConfig(config: DanubeConfig): Promise<void> {
   // `mode` only applies to a file that is created, so replace the file instead of
   // overwriting it: the token is never written into an existing, looser file, and
   // there is no later chmod that could fail after the content is saved.
-  const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
+  // A symlinked config.json (dotfiles managers) is followed: its target is replaced, the link stays.
+  const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  const tmp = join(dirname(target), `.config.json.${process.pid}.${randomUUID()}.tmp`);
   try {
-    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-    await rename(tmp, CONFIG_FILE);
+    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    await rename(tmp, target);
   } catch (error) {
     await rm(tmp, { force: true });
     throw error;

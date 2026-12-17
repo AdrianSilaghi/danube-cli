@@ -40,7 +40,7 @@ async function storedConfigToSaveInto(): Promise<DanubeConfig> {
   if (stored === null) {
     throw new UsageError(
       'There is no readable saved CLI config to keep the selection in (missing or unreadable; a token from DANUBE_TOKEN is never written to disk). '
-      + 'Set DANUBE_TEAM_ID or pass --project on each command, or run `danube login` first.',
+      + 'Set DANUBE_TEAM_ID or pass --project on your other commands, or run `danube login` first.',
     );
   }
 
@@ -50,7 +50,7 @@ async function storedConfigToSaveInto(): Promise<DanubeConfig> {
   if (envToken && envToken !== stored.token) {
     throw new UsageError(
       'DANUBE_TOKEN is set and differs from the token saved by `danube login`, so the selection would be saved for the wrong token. '
-      + 'Unset DANUBE_TOKEN to change the saved selection, or set DANUBE_TEAM_ID / pass --project for this one.',
+      + 'Unset DANUBE_TOKEN to change the saved selection, or set DANUBE_TEAM_ID / pass --project on your other commands.',
     );
   }
 
