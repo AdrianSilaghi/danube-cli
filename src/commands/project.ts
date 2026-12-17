@@ -2,7 +2,8 @@ import { Command } from 'commander';
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 import { ApiClient } from '../lib/api-client.js';
-import { readConfig, writeConfig } from '../lib/config.js';
+import { getApiBase, readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
+import type { DanubeConfig } from '../lib/config.js';
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { canPrompt } from '../lib/interactive.js';
 import { parseProjectId, getProjectOverride } from '../lib/project-context.js';
@@ -26,6 +27,43 @@ async function listProjects(): Promise<TeamsResponse> {
 
     return (await ApiClient.create()).get<TeamsResponse>('/api/v1/user/teams');
   }
+}
+
+/**
+ * The config file as stored, for a command whose whole job is to save to it.
+ * Without one (only DANUBE_TOKEN is set, or the file is unreadable) there is
+ * nowhere to keep the choice, and the environment token is never written to
+ * disk — say so instead of printing a success that saved nothing.
+ */
+const DEFAULT_API_BASE = 'https://danubedata.ro';
+const normalizeBase = (base: string): string => base.replace(/\/+$/, '');
+
+async function storedConfigToSaveInto(): Promise<DanubeConfig> {
+  const stored = await readStoredConfig();
+  if (stored === null) {
+    throw new UsageError(
+      'There is no readable saved CLI config to keep the selection in (missing or unreadable; a token from DANUBE_TOKEN is never written to disk). '
+      + 'Set DANUBE_TEAM_ID for the other commands, or run `danube login` first.',
+    );
+  }
+
+  // The id was validated against the projects of the token and API this process runs with.
+  // Saved next to a different stored token or API it would select a project they may not reach.
+  const envToken = process.env.DANUBE_TOKEN?.trim();
+  if (envToken && envToken !== stored.token) {
+    throw new UsageError(
+      'DANUBE_TOKEN is set and differs from the token saved by `danube login`, so the selection would be saved for the wrong token. '
+      + 'Unset DANUBE_TOKEN to change the saved selection, or set DANUBE_TEAM_ID for the other commands.',
+    );
+  }
+  if (process.env.DANUBE_API_BASE && normalizeBase(getApiBase()) !== normalizeBase(stored.apiBase ?? DEFAULT_API_BASE)) {
+    throw new UsageError(
+      'DANUBE_API_BASE differs from the API saved by `danube login`, so the selection would be saved for the wrong API. '
+      + 'Unset DANUBE_API_BASE to change the saved selection, or set DANUBE_TEAM_ID for the other commands.',
+    );
+  }
+
+  return stored;
 }
 
 const lsCommand = new Command('ls')
@@ -86,10 +124,7 @@ const selectCommand = new Command('select')
       }
       assertTokenReaches(team.id, res, teams);
 
-      const existing = await readConfig();
-      if (existing) {
-        await writeConfig({ ...existing, teamId: team.id, teamName: team.name });
-      }
+      await writeConfig({ ...(await storedConfigToSaveInto()), teamId: team.id, teamName: team.name });
 
       if (isJsonMode()) {
         jsonOutput({ id: team.id, name: team.name });
@@ -104,10 +139,7 @@ const selectCommand = new Command('select')
 
     if (only !== undefined) {
       const team = only;
-      const config = await readConfig();
-      if (config) {
-        await writeConfig({ ...config, teamId: team.id, teamName: team.name });
-      }
+      await writeConfig({ ...(await storedConfigToSaveInto()), teamId: team.id, teamName: team.name });
       if (isJsonMode()) {
         jsonOutput({ id: team.id, name: team.name });
         return;
@@ -123,6 +155,7 @@ const selectCommand = new Command('select')
     }
 
     const config = await readConfig();
+    const stored = await storedConfigToSaveInto();
 
     const teamId = await select({
       message: 'Select a project:',
@@ -135,9 +168,7 @@ const selectCommand = new Command('select')
 
     const team = teams.find(t => t.id === teamId)!;
 
-    if (config) {
-      await writeConfig({ ...config, teamId: team.id, teamName: team.name });
-    }
+    await writeConfig({ ...stored, teamId: team.id, teamName: team.name });
 
     if (isJsonMode()) {
       jsonOutput({ id: team.id, name: team.name });
@@ -168,7 +199,7 @@ const currentCommand = new Command('current')
 const clearCommand = new Command('clear')
   .description('Clear the selected project (use server default)')
   .action(async () => {
-    const config = await readConfig();
+    const config = await readStoredConfig();
     if (config) {
       const { teamId: _, teamName: __, ...rest } = config;
       await writeConfig(rest as typeof config);

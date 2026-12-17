@@ -16,9 +16,11 @@ vi.mock('../../src/lib/upgrade.js', () => ({
 }));
 
 const mockReadConfig = vi.fn();
+const mockReadStoredConfig = vi.fn();
 const mockWriteConfig = vi.fn();
 vi.mock('../../src/lib/config.js', () => ({
   readConfig: () => mockReadConfig(),
+  readStoredConfig: () => mockReadStoredConfig(),
   writeConfig: (...args: unknown[]) => mockWriteConfig(...args),
 }));
 
@@ -34,6 +36,13 @@ describe('upgrade command', () => {
   let errorSpy: ReturnType<typeof vi.spyOn>;
 
   const logged = () => logSpy.mock.calls.map((c: unknown[]) => String(c[0])).join('\n').replace(/\x1b\[[0-9;]*m/g, '');
+
+  // The effective config (env overlay) differs from the stored file on purpose:
+  // a command that saved the wrong one would write 'env-token' and fail the assertion.
+  const setConfig = (stored: Record<string, unknown> | null) => {
+    mockReadStoredConfig.mockResolvedValue(stored);
+    mockReadConfig.mockResolvedValue(stored === null ? null : { ...stored, token: 'env-token', apiBase: 'http://localhost:1' });
+  };
   const envelope = () => JSON.parse(String(logSpy.mock.calls.at(-1)![0]));
 
   beforeEach(() => {
@@ -43,6 +52,7 @@ describe('upgrade command', () => {
     mockDetectInstall.mockReset();
     mockPerformUpgrade.mockReset();
     mockReadConfig.mockReset();
+    mockReadStoredConfig.mockReset();
     mockWriteConfig.mockReset();
     mockDetectInstall.mockResolvedValue({ kind: 'npm-global', prefix: '/usr/local' });
   });
@@ -180,7 +190,7 @@ describe('upgrade command', () => {
 
   describe('config', () => {
     it('enables auto-update', async () => {
-      mockReadConfig.mockResolvedValue({ token: 't' });
+      setConfig({ token: 't' });
 
       await configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true']);
 
@@ -189,7 +199,7 @@ describe('upgrade command', () => {
     });
 
     it('disables auto-update', async () => {
-      mockReadConfig.mockResolvedValue({ token: 't', autoUpdate: true });
+      setConfig({ token: 't', autoUpdate: true });
 
       await configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'false']);
 
@@ -199,7 +209,7 @@ describe('upgrade command', () => {
 
     it('reports a setting change as JSON', async () => {
       setJsonMode(true);
-      mockReadConfig.mockResolvedValue({ token: 't' });
+      setConfig({ token: 't' });
 
       await configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true']);
 
@@ -214,13 +224,13 @@ describe('upgrade command', () => {
     });
 
     it('needs a login before it can save a setting', async () => {
-      mockReadConfig.mockResolvedValue(null);
+      setConfig(null);
 
       await expect(configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true'])).rejects.toThrow(UsageError);
     });
 
     it('shows the settings', async () => {
-      mockReadConfig.mockResolvedValue({ token: 't', autoUpdate: true });
+      setConfig({ token: 't', autoUpdate: true });
 
       await configCommand.parseAsync(['node', 'test', 'get']);
 
@@ -230,7 +240,7 @@ describe('upgrade command', () => {
 
     it('shows the settings as JSON, defaulting auto-update off', async () => {
       setJsonMode(true);
-      mockReadConfig.mockResolvedValue(null);
+      setConfig(null);
 
       await configCommand.parseAsync(['node', 'test', 'get']);
 

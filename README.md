@@ -86,6 +86,10 @@ danube --project 42 rapids get my-api --json
 danube project select --project 42          # persists the default, no prompt
 ```
 
+`project select` saves into the config file `danube login` wrote. A token that
+only comes from `DANUBE_TOKEN` is never written to disk, so with no config file
+it fails and tells you to use `DANUBE_TEAM_ID` or `--project` instead.
+
 Precedence is explicit flag, then `DANUBE_TEAM_ID`, then the saved selection,
 then the account default. A flag applies to **one invocation** and never
 mutates saved config, so a script iterating over projects leaves nothing behind

@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile, mkdir, rm, rename, realpath } from 'node:fs/promises';
+import { join, dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 
 export interface DanubeConfig {
@@ -31,15 +32,24 @@ export function getApiBase(): string {
   return 'https://danubedata.ro';
 }
 
-export async function readConfig(): Promise<DanubeConfig | null> {
-  let fileConfig: DanubeConfig | null = null;
-
+/**
+ * What is stored in the config file and nothing else. Anything that rewrites the
+ * file must start from this, never from readConfig(): its env overlay would put
+ * a DANUBE_TOKEN exported for one command onto disk.
+ */
+export async function readStoredConfig(): Promise<DanubeConfig | null> {
   try {
     const raw = await readFile(CONFIG_FILE, 'utf-8');
-    fileConfig = JSON.parse(raw) as DanubeConfig;
+    return JSON.parse(raw) as DanubeConfig;
   } catch {
     // No config file
+    return null;
   }
+}
+
+/** The effective config for reading: the stored file with env overrides applied. Never save its result. */
+export async function readConfig(): Promise<DanubeConfig | null> {
+  const fileConfig = await readStoredConfig();
 
   // Env var takes precedence for token
   const envToken = process.env.DANUBE_TOKEN;
@@ -56,7 +66,19 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 
 export async function writeConfig(config: DanubeConfig): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
-  await writeFile(CONFIG_FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  // `mode` only applies to a file that is created, so replace the file instead of
+  // overwriting it: the token is never written into an existing, looser file, and
+  // there is no later chmod that could fail after the content is saved.
+  // A symlinked config.json (dotfiles managers) is followed: its target is replaced, the link stays.
+  const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  const tmp = join(dirname(target), `.config.json.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    await rename(tmp, target);
+  } catch (error) {
+    await rm(tmp, { force: true });
+    throw error;
+  }
 }
 
 export async function deleteConfig(): Promise<void> {
