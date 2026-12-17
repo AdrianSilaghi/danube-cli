@@ -19,6 +19,7 @@ const mockReadConfig = vi.fn();
 const mockWriteConfig = vi.fn();
 vi.mock('../../src/lib/config.js', () => ({
   readConfig: () => mockReadConfig(),
+  readStoredConfig: () => mockReadConfig(),
   writeConfig: (...args: unknown[]) => mockWriteConfig(...args),
 }));
 

@@ -1,0 +1,122 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFile, writeFile, rm, mkdir, stat, chmod } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+
+// Real config module on a throwaway home: these tests look at the file on disk.
+const testDir = join(tmpdir(), `danube-env-token-${randomUUID()}`);
+vi.mock('node:os', async () => {
+  const actual = await vi.importActual<typeof import('node:os')>('node:os');
+  return { ...actual, homedir: () => testDir };
+});
+
+const mockGet = vi.fn();
+vi.mock('../../src/lib/api-client.js', () => ({
+  ApiClient: { create: () => Promise.resolve({ get: mockGet }) },
+}));
+
+const mockSelect = vi.fn();
+vi.mock('@inquirer/prompts', () => ({ select: (...args: unknown[]) => mockSelect(...args) }));
+
+vi.mock('../../src/lib/version.js', () => ({
+  PACKAGE_NAME: '@danubedata/cli',
+  getCurrentVersion: () => '1.0.0',
+  checkForUpdate: vi.fn(),
+}));
+
+const { projectCommand } = await import('../../src/commands/project.js');
+const { configCommand } = await import('../../src/commands/upgrade.js');
+
+const configFile = join(testDir, '.danube', 'config.json');
+const stored = { token: 'file-token', teamId: 1, teamName: 'Team A' };
+const readFileConfig = async () => JSON.parse(await readFile(configFile, 'utf-8'));
+
+describe('commands that rewrite the config file never persist the environment', () => {
+  const originalIsTTY = process.stdin.isTTY;
+
+  beforeEach(async () => {
+    await mkdir(join(testDir, '.danube'), { recursive: true });
+    await writeFile(configFile, JSON.stringify(stored), { mode: 0o600 });
+    process.env.DANUBE_TOKEN = 'env-token-only-for-this-command';
+    process.env.DANUBE_API_BASE = 'http://localhost:9999';
+    delete process.env.DANUBE_TEAM_ID;
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    mockGet.mockReset();
+    mockSelect.mockReset();
+    mockGet.mockResolvedValue({
+      data: [
+        { id: 1, name: 'Team A', personal_team: true },
+        { id: 2, name: 'Team B', personal_team: false },
+      ],
+    });
+  });
+
+  afterEach(async () => {
+    delete process.env.DANUBE_TOKEN;
+    delete process.env.DANUBE_API_BASE;
+    Object.defineProperty(process.stdin, 'isTTY', { value: originalIsTTY, configurable: true });
+    vi.restoreAllMocks();
+    await rm(testDir, { recursive: true, force: true });
+  });
+
+  it('project select --project keeps the stored token', async () => {
+    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
+
+    expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
+  });
+
+  it('project select with a single project keeps the stored token', async () => {
+    mockGet.mockResolvedValue({ data: [{ id: 2, name: 'Team B', personal_team: false }] });
+
+    await projectCommand.parseAsync(['node', 'test', 'select']);
+
+    expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
+  });
+
+  it('project select by prompt keeps the stored token', async () => {
+    mockSelect.mockResolvedValue(2);
+
+    await projectCommand.parseAsync(['node', 'test', 'select']);
+
+    expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
+  });
+
+  it('project clear keeps the stored token', async () => {
+    await projectCommand.parseAsync(['node', 'test', 'clear']);
+
+    expect(await readFileConfig()).toEqual({ token: 'file-token' });
+  });
+
+  it('config set auto-update keeps the stored token', async () => {
+    await configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true']);
+
+    expect(await readFileConfig()).toEqual({ ...stored, autoUpdate: true });
+  });
+
+  it('writes nothing when only the environment holds a token', async () => {
+    await rm(configFile);
+
+    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
+    await projectCommand.parseAsync(['node', 'test', 'clear']);
+    await expect(configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true'])).rejects.toThrow(/danube login/);
+
+    await expect(readFile(configFile, 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('keeps the file private when it already existed with looser permissions', async () => {
+    await chmod(configFile, 0o644);
+
+    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
+
+    expect((await stat(configFile)).mode & 0o777).toBe(0o600);
+  });
+
+  it('still lets the environment token win for reads', async () => {
+    const { readConfig, getToken } = await import('../../src/lib/config.js');
+
+    expect((await readConfig())?.token).toBe('env-token-only-for-this-command');
+    expect(getToken(await readConfig())).toBe('env-token-only-for-this-command');
+  });
+});

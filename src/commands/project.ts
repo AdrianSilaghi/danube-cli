@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 import { ApiClient } from '../lib/api-client.js';
-import { readConfig, writeConfig } from '../lib/config.js';
+import { readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { canPrompt } from '../lib/interactive.js';
 import { parseProjectId, getProjectOverride } from '../lib/project-context.js';
@@ -86,7 +86,7 @@ const selectCommand = new Command('select')
       }
       assertTokenReaches(team.id, res, teams);
 
-      const existing = await readConfig();
+      const existing = await readStoredConfig();
       if (existing) {
         await writeConfig({ ...existing, teamId: team.id, teamName: team.name });
       }
@@ -104,7 +104,7 @@ const selectCommand = new Command('select')
 
     if (only !== undefined) {
       const team = only;
-      const config = await readConfig();
+      const config = await readStoredConfig();
       if (config) {
         await writeConfig({ ...config, teamId: team.id, teamName: team.name });
       }
@@ -135,8 +135,9 @@ const selectCommand = new Command('select')
 
     const team = teams.find(t => t.id === teamId)!;
 
-    if (config) {
-      await writeConfig({ ...config, teamId: team.id, teamName: team.name });
+    const stored = await readStoredConfig();
+    if (stored) {
+      await writeConfig({ ...stored, teamId: team.id, teamName: team.name });
     }
 
     if (isJsonMode()) {
@@ -168,7 +169,7 @@ const currentCommand = new Command('current')
 const clearCommand = new Command('clear')
   .description('Clear the selected project (use server default)')
   .action(async () => {
-    const config = await readConfig();
+    const config = await readStoredConfig();
     if (config) {
       const { teamId: _, teamName: __, ...rest } = config;
       await writeConfig(rest as typeof config);

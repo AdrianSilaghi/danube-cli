@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -31,15 +31,24 @@ export function getApiBase(): string {
   return 'https://danubedata.ro';
 }
 
-export async function readConfig(): Promise<DanubeConfig | null> {
-  let fileConfig: DanubeConfig | null = null;
-
+/**
+ * What is stored in the config file and nothing else. Anything that rewrites the
+ * file must start from this, never from readConfig(): its env overlay would put
+ * a DANUBE_TOKEN exported for one command onto disk.
+ */
+export async function readStoredConfig(): Promise<DanubeConfig | null> {
   try {
     const raw = await readFile(CONFIG_FILE, 'utf-8');
-    fileConfig = JSON.parse(raw) as DanubeConfig;
+    return JSON.parse(raw) as DanubeConfig;
   } catch {
     // No config file
+    return null;
   }
+}
+
+/** The effective config for reading: the stored file with env overrides applied. Never save its result. */
+export async function readConfig(): Promise<DanubeConfig | null> {
+  const fileConfig = await readStoredConfig();
 
   // Env var takes precedence for token
   const envToken = process.env.DANUBE_TOKEN;
@@ -57,6 +66,8 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 export async function writeConfig(config: DanubeConfig): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
   await writeFile(CONFIG_FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  // `mode` only applies when the file is created; tighten one that already existed.
+  await chmod(CONFIG_FILE, 0o600);
 }
 
 export async function deleteConfig(): Promise<void> {
