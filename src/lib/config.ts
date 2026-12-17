@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rm, chmod } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -65,9 +65,17 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 
 export async function writeConfig(config: DanubeConfig): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
-  // `mode` only applies when the file is created: tighten an existing one before it gets the new content.
-  await chmod(CONFIG_FILE, 0o600).catch(() => {});
-  await writeFile(CONFIG_FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  // `mode` only applies to a file that is created, so replace the file instead of
+  // overwriting it: the token is never written into an existing, looser file, and
+  // there is no later chmod that could fail after the content is saved.
+  const tmp = `${CONFIG_FILE}.${process.pid}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+    await rename(tmp, CONFIG_FILE);
+  } catch (error) {
+    await rm(tmp, { force: true });
+    throw error;
+  }
 }
 
 export async function deleteConfig(): Promise<void> {

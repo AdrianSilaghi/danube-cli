@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { readFile, writeFile, rm, mkdir, stat, chmod } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir, stat, chmod, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -30,6 +30,8 @@ const { configCommand } = await import('../../src/commands/upgrade.js');
 
 const configFile = join(testDir, '.danube', 'config.json');
 const stored = { token: 'file-token', teamId: 1, teamName: 'Team A' };
+// The same token as the stored one, so select is allowed to save; the env apiBase still shows a leak.
+const envMatchesStored = () => { process.env.DANUBE_TOKEN = stored.token; };
 const readFileConfig = async () => JSON.parse(await readFile(configFile, 'utf-8'));
 
 describe('commands that rewrite the config file never persist the environment', () => {
@@ -62,12 +64,14 @@ describe('commands that rewrite the config file never persist the environment', 
   });
 
   it('project select --project keeps the stored token', async () => {
+    envMatchesStored();
     await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
 
     expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
   });
 
   it('project select with a single project keeps the stored token', async () => {
+    envMatchesStored();
     mockGet.mockResolvedValue({ data: [{ id: 2, name: 'Team B', personal_team: false }] });
 
     await projectCommand.parseAsync(['node', 'test', 'select']);
@@ -76,11 +80,18 @@ describe('commands that rewrite the config file never persist the environment', 
   });
 
   it('project select by prompt keeps the stored token', async () => {
+    envMatchesStored();
     mockSelect.mockResolvedValue(2);
 
     await projectCommand.parseAsync(['node', 'test', 'select']);
 
     expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
+  });
+
+  it('project select does not save into a file whose token differs from the env token that validated the list', async () => {
+    await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/wrong token/);
+
+    expect(await readFileConfig()).toEqual(stored);
   });
 
   it('project clear keeps the stored token', async () => {
@@ -131,10 +142,12 @@ describe('commands that rewrite the config file never persist the environment', 
 
   it('keeps the file private when it already existed with looser permissions', async () => {
     await chmod(configFile, 0o644);
+    envMatchesStored();
 
     await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
 
     expect((await stat(configFile)).mode & 0o777).toBe(0o600);
+    expect((await readdir(join(testDir, '.danube'))).sort()).toEqual(['config.json']);
   });
 
   it('still lets the environment token win for reads', async () => {

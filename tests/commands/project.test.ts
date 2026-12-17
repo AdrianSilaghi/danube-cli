@@ -12,10 +12,11 @@ vi.mock('../../src/lib/api-client.js', () => ({
 }));
 
 const mockReadConfig = vi.fn();
+const mockReadStoredConfig = vi.fn();
 const mockWriteConfig = vi.fn();
 vi.mock('../../src/lib/config.js', () => ({
   readConfig: (...args: unknown[]) => mockReadConfig(...args),
-  readStoredConfig: (...args: unknown[]) => mockReadConfig(...args),
+  readStoredConfig: (...args: unknown[]) => mockReadStoredConfig(...args),
   writeConfig: (...args: unknown[]) => mockWriteConfig(...args),
 }));
 
@@ -30,15 +31,23 @@ describe('project select command', () => {
   const originalIsTTY = process.stdin.isTTY;
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
 
+  // The effective config (env overlay) differs from the stored file on purpose:
+  // a command that saved the wrong one would write 'env-token' and fail the assertion.
+  const setConfig = (stored: Record<string, unknown> | null) => {
+    mockReadStoredConfig.mockResolvedValue(stored);
+    mockReadConfig.mockResolvedValue(stored === null ? null : { ...stored, token: 'env-token', apiBase: 'http://localhost:1' });
+  };
+
   beforeEach(() => {
     consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
     mockGet.mockReset();
     mockCreate.mockReset();
     mockReadConfig.mockReset();
+    mockReadStoredConfig.mockReset();
     mockWriteConfig.mockReset();
     mockSelect.mockReset();
-    mockReadConfig.mockResolvedValue(null);
+    setConfig(null);
     mockWriteConfig.mockResolvedValue(undefined);
   });
 
@@ -68,7 +77,7 @@ describe('project select command', () => {
     const { setJsonMode } = await import('../../src/lib/json-mode.js');
     setJsonMode(true);
     mockGet.mockResolvedValue({ data: [{ id: 1, name: 'Solo Team', personal_team: false }] });
-    mockReadConfig.mockResolvedValue({ token: 'tok' });
+    setConfig({ token: 'tok' });
 
     await projectCommand.parseAsync(['node', 'test', 'select']);
 
@@ -83,6 +92,13 @@ describe('project select command', () => {
 describe('project commands with a token locked to one project', () => {
   const originalIsTTY = process.stdin.isTTY;
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
+
+  // The effective config (env overlay) differs from the stored file on purpose:
+  // a command that saved the wrong one would write 'env-token' and fail the assertion.
+  const setConfig = (stored: Record<string, unknown> | null) => {
+    mockReadStoredConfig.mockResolvedValue(stored);
+    mockReadConfig.mockResolvedValue(stored === null ? null : { ...stored, token: 'env-token', apiBase: 'http://localhost:1' });
+  };
 
   // Team B is the project the token was made for: the API refuses it in Team A.
   const lockedToB = {
@@ -100,9 +116,10 @@ describe('project commands with a token locked to one project', () => {
     mockGet.mockReset();
     mockCreate.mockReset();
     mockReadConfig.mockReset();
+    mockReadStoredConfig.mockReset();
     mockWriteConfig.mockReset();
     mockSelect.mockReset();
-    mockReadConfig.mockResolvedValue({ token: 't', teamId: 1, teamName: 'Team A' });
+    setConfig({ token: 't', teamId: 1, teamName: 'Team A' });
     mockWriteConfig.mockResolvedValue(undefined);
     mockGet.mockResolvedValue(lockedToB);
   });
