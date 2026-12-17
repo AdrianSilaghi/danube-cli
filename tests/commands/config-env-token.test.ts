@@ -30,8 +30,11 @@ const { configCommand } = await import('../../src/commands/upgrade.js');
 
 const configFile = join(testDir, '.danube', 'config.json');
 const stored = { token: 'file-token', teamId: 1, teamName: 'Team A' };
-// The same token as the stored one, so select is allowed to save; the env apiBase still shows a leak.
-const envMatchesStored = () => { process.env.DANUBE_TOKEN = stored.token; };
+// The same token and API as the stored ones, so select is allowed to save.
+const envMatchesStored = () => {
+  process.env.DANUBE_TOKEN = stored.token;
+  delete process.env.DANUBE_API_BASE;
+};
 const readFileConfig = async () => JSON.parse(await readFile(configFile, 'utf-8'));
 
 describe('commands that rewrite the config file never persist the environment', () => {
@@ -92,6 +95,25 @@ describe('commands that rewrite the config file never persist the environment', 
     await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/wrong token/);
 
     expect(await readFileConfig()).toEqual(stored);
+  });
+
+  it('project select does not save into a file for another API than the one that validated the list', async () => {
+    envMatchesStored();
+    process.env.DANUBE_API_BASE = 'https://staging.example.test';
+
+    await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/wrong API/);
+
+    expect(await readFileConfig()).toEqual(stored);
+  });
+
+  it('project select ignores a trailing newline on DANUBE_TOKEN and a trailing slash on the API', async () => {
+    await writeFile(configFile, JSON.stringify({ ...stored, apiBase: 'https://staging.example.test' }));
+    process.env.DANUBE_TOKEN = 'file-token\n';
+    process.env.DANUBE_API_BASE = 'https://staging.example.test/';
+
+    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
+
+    expect(await readFileConfig()).toEqual({ ...stored, apiBase: 'https://staging.example.test', teamId: 2, teamName: 'Team B' });
   });
 
   it('project clear keeps the stored token', async () => {
@@ -164,6 +186,7 @@ describe('commands that rewrite the config file never persist the environment', 
     await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
 
     expect((await lstat(configFile)).isSymbolicLink()).toBe(true);
+    expect((await stat(real)).mode & 0o777).toBe(0o600);
     expect(JSON.parse(await readFile(real, 'utf-8'))).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
     expect(await readdir(join(testDir, 'dotfiles'))).toEqual(['config.json']);
   });

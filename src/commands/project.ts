@@ -2,7 +2,7 @@ import { Command } from 'commander';
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 import { ApiClient } from '../lib/api-client.js';
-import { readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
+import { getApiBase, readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
 import type { DanubeConfig } from '../lib/config.js';
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { canPrompt } from '../lib/interactive.js';
@@ -35,22 +35,31 @@ async function listProjects(): Promise<TeamsResponse> {
  * nowhere to keep the choice, and the environment token is never written to
  * disk — say so instead of printing a success that saved nothing.
  */
+const DEFAULT_API_BASE = 'https://danubedata.ro';
+const normalizeBase = (base: string): string => base.replace(/\/+$/, '');
+
 async function storedConfigToSaveInto(): Promise<DanubeConfig> {
   const stored = await readStoredConfig();
   if (stored === null) {
     throw new UsageError(
       'There is no readable saved CLI config to keep the selection in (missing or unreadable; a token from DANUBE_TOKEN is never written to disk). '
-      + 'Set DANUBE_TEAM_ID or pass --project on your other commands, or run `danube login` first.',
+      + 'Set DANUBE_TEAM_ID for the other commands, or run `danube login` first.',
     );
   }
 
-  // The id was validated against the projects of the token this process runs with.
-  // Saved next to a different stored token it would select a project that token may not reach.
-  const envToken = process.env.DANUBE_TOKEN;
+  // The id was validated against the projects of the token and API this process runs with.
+  // Saved next to a different stored token or API it would select a project they may not reach.
+  const envToken = process.env.DANUBE_TOKEN?.trim();
   if (envToken && envToken !== stored.token) {
     throw new UsageError(
       'DANUBE_TOKEN is set and differs from the token saved by `danube login`, so the selection would be saved for the wrong token. '
-      + 'Unset DANUBE_TOKEN to change the saved selection, or set DANUBE_TEAM_ID / pass --project on your other commands.',
+      + 'Unset DANUBE_TOKEN to change the saved selection, or set DANUBE_TEAM_ID for the other commands.',
+    );
+  }
+  if (process.env.DANUBE_API_BASE && normalizeBase(getApiBase()) !== normalizeBase(stored.apiBase ?? DEFAULT_API_BASE)) {
+    throw new UsageError(
+      'DANUBE_API_BASE differs from the API saved by `danube login`, so the selection would be saved for the wrong API. '
+      + 'Unset DANUBE_API_BASE to change the saved selection, or set DANUBE_TEAM_ID for the other commands.',
     );
   }
 
