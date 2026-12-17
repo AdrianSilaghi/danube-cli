@@ -65,9 +65,9 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 
 export async function writeConfig(config: DanubeConfig): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
+  // `mode` only applies when the file is created: tighten an existing one before it gets the new content.
+  await chmod(CONFIG_FILE, 0o600).catch(() => {});
   await writeFile(CONFIG_FILE, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-  // `mode` only applies when the file is created; tighten one that already existed.
-  await chmod(CONFIG_FILE, 0o600);
 }
 
 export async function deleteConfig(): Promise<void> {

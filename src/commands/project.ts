@@ -3,6 +3,7 @@ import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 import { ApiClient } from '../lib/api-client.js';
 import { readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
+import type { DanubeConfig } from '../lib/config.js';
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { canPrompt } from '../lib/interactive.js';
 import { parseProjectId, getProjectOverride } from '../lib/project-context.js';
@@ -26,6 +27,24 @@ async function listProjects(): Promise<TeamsResponse> {
 
     return (await ApiClient.create()).get<TeamsResponse>('/api/v1/user/teams');
   }
+}
+
+/**
+ * The config file as stored, for a command whose whole job is to save to it.
+ * Without one (only DANUBE_TOKEN is set, or the file is unreadable) there is
+ * nowhere to keep the choice, and the environment token is never written to
+ * disk — say so instead of printing a success that saved nothing.
+ */
+async function storedConfigToSaveInto(): Promise<DanubeConfig> {
+  const stored = await readStoredConfig();
+  if (stored === null) {
+    throw new UsageError(
+      'No saved CLI config to keep the selection in (the token comes from DANUBE_TOKEN, which is never written to disk). '
+      + 'Set DANUBE_TEAM_ID or pass --project on each command, or run `danube login` first.',
+    );
+  }
+
+  return stored;
 }
 
 const lsCommand = new Command('ls')
@@ -86,10 +105,7 @@ const selectCommand = new Command('select')
       }
       assertTokenReaches(team.id, res, teams);
 
-      const existing = await readStoredConfig();
-      if (existing) {
-        await writeConfig({ ...existing, teamId: team.id, teamName: team.name });
-      }
+      await writeConfig({ ...(await storedConfigToSaveInto()), teamId: team.id, teamName: team.name });
 
       if (isJsonMode()) {
         jsonOutput({ id: team.id, name: team.name });
@@ -104,10 +120,7 @@ const selectCommand = new Command('select')
 
     if (only !== undefined) {
       const team = only;
-      const config = await readStoredConfig();
-      if (config) {
-        await writeConfig({ ...config, teamId: team.id, teamName: team.name });
-      }
+      await writeConfig({ ...(await storedConfigToSaveInto()), teamId: team.id, teamName: team.name });
       if (isJsonMode()) {
         jsonOutput({ id: team.id, name: team.name });
         return;
@@ -123,6 +136,7 @@ const selectCommand = new Command('select')
     }
 
     const config = await readConfig();
+    const stored = await storedConfigToSaveInto();
 
     const teamId = await select({
       message: 'Select a project:',
@@ -135,10 +149,7 @@ const selectCommand = new Command('select')
 
     const team = teams.find(t => t.id === teamId)!;
 
-    const stored = await readStoredConfig();
-    if (stored) {
-      await writeConfig({ ...stored, teamId: team.id, teamName: team.name });
-    }
+    await writeConfig({ ...stored, teamId: team.id, teamName: team.name });
 
     if (isJsonMode()) {
       jsonOutput({ id: team.id, name: team.name });

@@ -95,10 +95,34 @@ describe('commands that rewrite the config file never persist the environment', 
     expect(await readFileConfig()).toEqual({ ...stored, autoUpdate: true });
   });
 
-  it('writes nothing when only the environment holds a token', async () => {
+  it('refuses to select a project it cannot save, rather than reporting a success', async () => {
+    await rm(configFile);
+    const logSpy = vi.spyOn(console, 'log');
+    mockSelect.mockResolvedValue(2);
+    const onlyB = { data: [{ id: 2, name: 'Team B', personal_team: false }] };
+
+    await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/DANUBE_TEAM_ID/);
+    mockGet.mockResolvedValue(onlyB);
+    await expect(projectCommand.parseAsync(['node', 'test', 'select'])).rejects.toThrow(/DANUBE_TEAM_ID/);
+    mockGet.mockResolvedValue({ data: [...onlyB.data, { id: 1, name: 'Team A', personal_team: true }] });
+    await expect(projectCommand.parseAsync(['node', 'test', 'select'])).rejects.toThrow(/DANUBE_TEAM_ID/);
+
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('Selected project'));
+    await expect(readFile(configFile, 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('refuses the same way when the config file is corrupt', async () => {
+    await writeFile(configFile, '{not json');
+
+    await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/DANUBE_TEAM_ID/);
+
+    expect(await readFile(configFile, 'utf-8')).toBe('{not json');
+  });
+
+  it('writes nothing for clear or config set when only the environment holds a token', async () => {
     await rm(configFile);
 
-    await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
     await projectCommand.parseAsync(['node', 'test', 'clear']);
     await expect(configCommand.parseAsync(['node', 'test', 'set', 'auto-update', 'true'])).rejects.toThrow(/danube login/);
 
