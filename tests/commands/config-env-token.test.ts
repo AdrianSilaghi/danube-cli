@@ -143,9 +143,12 @@ describe('commands that rewrite the config file never persist the environment', 
   it('keeps the file private when it already existed with looser permissions', async () => {
     await chmod(configFile, 0o644);
     envMatchesStored();
+    const before = (await stat(configFile)).ino;
 
     await projectCommand.parseAsync(['node', 'test', 'select', '--project', '2']);
 
+    // A replaced file, not the loose one overwritten: the token never sat in a 0644 inode.
+    expect((await stat(configFile)).ino).not.toBe(before);
     expect((await stat(configFile)).mode & 0o777).toBe(0o600);
     expect((await readdir(join(testDir, '.danube'))).sort()).toEqual(['config.json']);
   });
