@@ -57,8 +57,16 @@ describe('apply slugify', () => {
     expect(slugify('a  b__c!!d')).toBe('a-b-c-d');
   });
 
+  it('prefixes a name starting with a digit, which Kubernetes would reject', () => {
+    expect(slugify('87 Things')).toBe('app-87-things');
+  });
+
+  it('does not end on a hyphen after truncating', () => {
+    expect(slugify(`${'a'.repeat(62)} b`)).toBe('a'.repeat(62));
+  });
+
   it('does not emit leading or trailing hyphens', () => {
-    // The API regex is ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ — a leading or trailing
+    // The API regex is ^[a-z]([-a-z0-9]*[a-z0-9])?$ — a leading or trailing
     // hyphen is rejected, so producing one would turn a valid name into a 422.
     expect(slugify('  spaced  ')).toBe('spaced');
     expect(slugify('!!weird!!')).toBe('weird');

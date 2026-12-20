@@ -225,13 +225,15 @@ async function findByName(api: ApiClient, name: string): Promise<ServerlessConta
   return items.find((c) => c.name.toLowerCase() === wanted || c.slug === slug) ?? null;
 }
 
-/** Mirrors the API's slug rule: lowercase alphanumerics and hyphens, max 63. */
+/** Mirrors the API's slug rule: lowercase alphanumerics and hyphens, starting with a letter, max 63. */
 export function slugify(name: string): string {
   return name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 63);
+    .replace(/^(?=\d)/, 'app-')
+    .slice(0, 63)
+    .replace(/-+$/, '');
 }
 
 function parseDuration(value: string | undefined): number | null {
