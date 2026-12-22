@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFile, rm, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir, link, symlink, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +43,31 @@ describe('config', () => {
     expect(config).toBeNull();
   });
 
+  describe.each([['hard link', link], ['symlink', symlink]])('a config.json that is a %s', (_kind, makeLink) => {
+    const configFile = join(testDir, '.danube', 'config.json');
+    const otherName = join(testDir, 'dotfiles-config.json');
+    const tokenIn = async (file: string) => JSON.parse(await readFile(file, 'utf-8')).token;
+
+    beforeEach(async () => {
+      await mkdir(join(testDir, '.danube'), { recursive: true });
+      await writeFile(otherName, '{"token":"old"}', { mode: 0o644 });
+      await makeLink(otherName, configFile);
+    });
+
+    it('writes through it, keeping the link and tightening the mode', async () => {
+      await writeConfig({ token: 'new' });
+      expect(await tokenIn(otherName)).toBe('new');
+      expect((await stat(configFile)).ino).toBe((await stat(otherName)).ino);
+      expect((await stat(otherName)).mode & 0o777).toBe(0o600);
+    });
+
+    it('leaves no token under either name on delete', async () => {
+      await deleteConfig();
+      expect(await readFile(otherName, 'utf-8')).not.toContain('old');
+      expect(getToken(await readConfig())).toBeNull();
+    });
+  });
+
   it('prefers env var over file', async () => {
     await writeConfig({ token: 'file-token' });
     process.env.DANUBE_TOKEN = 'env-token';
@@ -76,8 +101,7 @@ describe('config', () => {
     await writeConfig({ token: 'test-token-123' });
     // Corrupt the config file
     const configFile = join(testDir, '.danube', 'config.json');
-    const { writeFile: writeF } = await import('node:fs/promises');
-    await writeF(configFile, '{invalid json!!!');
+    await writeFile(configFile, '{invalid json!!!');
     const config = await readConfig();
     expect(config).toBeNull();
   });

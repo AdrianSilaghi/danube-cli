@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rm, rename, realpath } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename, realpath, stat, lstat, chmod } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -71,9 +71,17 @@ export async function writeConfig(config: DanubeConfig): Promise<void> {
   // there is no later chmod that could fail after the content is saved.
   // A symlinked config.json (dotfiles managers) is followed: its target is replaced, the link stays.
   const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  const content = JSON.stringify(config, null, 2) + '\n';
+  // Replacing a hard-linked file would leave its other names with the old content, so it is rewritten in place,
+  // tightened first. shortcut: not atomic there; a crash mid-write truncates it and `danube login` rewrites it.
+  if (((await stat(target).catch(() => null))?.nlink ?? 1) > 1) {
+    await chmod(target, 0o600);
+    await writeFile(target, content);
+    return;
+  }
   const tmp = join(dirname(target), `.config.json.${process.pid}.${randomUUID()}.tmp`);
   try {
-    await writeFile(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+    await writeFile(tmp, content, { mode: 0o600, flag: 'wx' });
     await rename(tmp, target);
   } catch (error) {
     await rm(tmp, { force: true });
@@ -82,11 +90,17 @@ export async function writeConfig(config: DanubeConfig): Promise<void> {
 }
 
 export async function deleteConfig(): Promise<void> {
-  try {
-    await rm(CONFIG_FILE);
-  } catch {
-    // Ignore if file doesn't exist
+  const info = await lstat(CONFIG_FILE).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (info === null) return;
+  // Removing a linked config.json would leave the token readable under its other name: empty it, keep the link.
+  if (info.isSymbolicLink() || info.nlink > 1) {
+    await writeFile(CONFIG_FILE, '{}\n');
+    return;
   }
+  await rm(CONFIG_FILE);
 }
 
 export function getToken(config: DanubeConfig | null): string | null {
