@@ -65,6 +65,19 @@ describe('login command', () => {
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test User'));
   });
 
+  it('reports a failed save as that, not as a failed connection', async () => {
+    mockWriteConfig.mockRejectedValue(new Error('EACCES: permission denied'));
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ id: 1, name: 'Test', email: 'test@test.com' }),
+    });
+
+    await expect(loginCommand.parseAsync(['node', 'test', '--token', 'my-token']))
+      .rejects.toThrow('could not be saved: EACCES: permission denied');
+
+    expect(consoleErrorSpy).not.toHaveBeenCalledWith(expect.stringContaining('Failed to connect'));
+  });
+
   it('prompts for token when not provided', async () => {
     mockPassword.mockResolvedValue('prompted-token');
     globalThis.fetch = vi.fn().mockResolvedValue({

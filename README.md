@@ -86,6 +86,10 @@ danube --project 42 rapids get my-api --json
 danube project select --project 42          # persists the default, no prompt
 ```
 
+`project select` saves into the config file `danube login` wrote. A token that
+only comes from `DANUBE_TOKEN` is never written to disk, so with no config file
+it fails and tells you to use `DANUBE_TEAM_ID` or `--project` instead.
+
 Precedence is explicit flag, then `DANUBE_TEAM_ID`, then the saved selection,
 then the account default. A flag applies to **one invocation** and never
 mutates saved config, so a script iterating over projects leaves nothing behind
@@ -131,6 +135,49 @@ danube rapids diagnose danube-todo --json                 # only if something lo
 succeed at all — a missing tag or an arm64-only image otherwise surfaces as a revision stuck in
 `ContainerMissing` minutes later, naming neither. `can_pull: null` means the image lives in a
 registry DanubeData cannot read; that is *unknown*, not a failure, and does not exit non-zero.
+
+### Pushing images: `registry login` and `registry verify-push`
+
+```bash
+danube registry login                                  # creates a push+pull key, signs Docker in with it
+danube registry login --scope pull --expires-in 90d --name ci-readonly
+danube registry verify-push gym-occupancy              # project check + the login Docker will actually use
+```
+
+`registry login` creates a registry access key (`POST /api/v1/registry/access-keys`, project owner
+only, `registry:credentials`) and hands its token to `docker login <registry> --password-stdin`. The token
+travels on Docker's standard input only: it is never an argument, never printed, never written by
+the CLI. Docker keeps it in its own credential store, so it cannot be shown again; each run makes a
+new key (`--name` defaults to this machine and the time). A key from `login` expires after 90 days
+unless you pass `--expires-in` or `--expires-at`. Run `danube registry login` again to renew: once Docker is
+signed in with the new key, it revokes the key the previous `login` made for the same Docker config
+directory (`DOCKER_CONFIG` or `~/.docker`) and registry. The CLI remembers that key's id, and the project
+it belongs to, in `~/.danube/registry-logins.json` (private to you, ids only, never a token), and revokes
+only ids it recorded itself, in their own project, whatever the key is named (a Docker config directory is
+the same one however it is spelled: relative paths and symlinks are resolved, and the file is replaced
+atomically; logins into one Docker config take a lock file, so two at once cannot revoke each other's
+key, and one that cannot get the lock skips the renewal and says so): other keys, other machines'
+keys and keys made with `keys create` are never touched. A revoke that fails is a warning (and is tried
+again at the next login); a recorded key that is not found in the current project, with no project
+recorded, is reported as `previous_key_revoked: null` (it may live in another project) and dropped; `--json` reports `previous_key_revoked` (`true`, `false` or `null` for none
+recorded), `previous_key_message` and `key_recorded`. For CI, create a key with an expiry
+(`registry keys create`) rather than using `login`. It takes the same `--scope`,
+`--expires-in` (`90m`, `24h`, `30d`) and `--expires-at` as `registry keys create`, and creates the key
+the same way. A `404` means the platform is too old for the key API, a `403` that the token is not
+the owner's or lacks `registry:credentials`. `login` checks that `docker` runs before it
+creates the key, and stops a `docker login` that has not finished after two minutes. If `docker login` fails after the key exists, the CLI
+revokes the key again (and names it for `registry keys rm` if that fails too). Docker's own warnings
+(for instance that it stores the login unencrypted) are passed through.
+
+`registry verify-push` answers for the project, then checks what `docker push` will present: it
+reads Docker's login for the registry (`~/.docker/config.json` or `$DOCKER_CONFIG`: `auths`,
+`credHelpers`, `credsStore` through `docker-credential-<helper>`), asks the registry's token realm
+for `repository:<path>:push,pull` over https, and reports whether the granted `access` includes
+`push`. `--json` adds `data.docker` (`status`: `push`, `pull_only`, `no_access`, `no_credentials`,
+`rejected` or `unknown`; `can_push`; `actions`; `message`). A Docker login that exists and cannot push
+(`pull_only`, `no_access`, `rejected`) exits 1 and carries an `error` in the envelope
+(`registry.docker_<status>`). No login at all (`no_credentials`) is a warning, and so is `unknown` (no
+network, an unreadable credential helper): exit 0, so a pipeline can check before it logs in.
 
 ### Operations
 
@@ -199,6 +246,19 @@ the exit code, or on `findings[].severity`, never on `success`.
 > like a failed command and disagreed with `preflight`. If you branch on
 > `success`, switch to the exit code.
 
+> **Behaviour changes in 1.10.**
+> - An invalid `--env` argument (on `create`, `update`, `apply` or `run`) is a usage error: exit 2 and a
+>   `usage_error` envelope under `--json`, where it was exit 1. A bare `--env KEY` now means "read `KEY`
+>   from my environment" and fails when it is unset.
+> - `registry verify-push` also checks the login Docker will present and exits 1 when that login exists
+>   and cannot push (the `--json` envelope then carries an `error` and `success: false`). Having no
+>   Docker login at all, or not being able to check, is a warning and still exits 0.
+> - `rapids update` without `--wait` no longer prints "Updated": it says the update was accepted and
+>   which generation is rolling out, and with `--wait` it checks the container even when nothing changed.
+> - `rapids apply --wait` on a no-op now checks the container settled (it used to return at once), so it
+>   exits 1 if an earlier rollout failed. `apply` reads every page of your containers to find the one it
+>   is named for.
+
 
 ## Commands
 
@@ -210,13 +270,25 @@ the exit code, or on `findings[].severity`, never on `success`.
 |---|---|
 | `danube auth` | Authenticate via browser (like `gh auth login`) |
 | `danube login` | Authenticate with an API token |
-| `danube logout` | Remove stored credentials |
+| `danube logout` | Remove stored credentials ([linked config files](#the-config-file)) |
 | `danube whoami` | Show authenticated user and teams |
 | `danube operations inspect <id>` | Show the state of a long-running operation |
 | `danube operations wait <id>` | Block until an operation is terminal (`--timeout 30m`) |
 | `danube upgrade` | Update the CLI (`--check` to see what would happen) |
 | `danube config get` | Show CLI settings |
 | `danube config set auto-update <true\|false>` | Toggle automatic same-major updates |
+
+#### The config file
+
+`danube login` stores the token in `~/.danube/config.json`, readable by you only. It may be a symlink or a hard link
+(dotfiles managers), and the CLI keeps it one:
+
+- `danube logout` deletes an ordinary file. A linked one is kept and emptied, so the token does not stay readable
+  under its other name. If the token cannot be removed (a read-only
+  file system, or a file you do not own), the command says where it is and fails.
+- A save replaces the file in one step, except for a hard link, which has to be rewritten in place. A crash, or two
+  saves at the same moment, can leave such a file unreadable; `danube login` writes it again. Hard-link snapshots of
+  it (`cp -al`) change with it.
 
 #### Staying up to date
 
@@ -258,6 +330,11 @@ minor counts as a major, per semver.
 | `danube vps metrics <name-or-id>` | Show CPU/memory/storage/network usage |
 | `danube vps password <name-or-id>` | Show SSH password (with confirmation) |
 | `danube vps images` | List available OS images |
+| `danube vps snapshots ls` | List snapshots (optional `--instance <name-or-id>`; alias `snapshot`) |
+| `danube vps snapshots create <name-or-id> --name <name>` | Create a snapshot |
+| `danube vps snapshots restore <snapshot-id>` | Replace the source VPS disk with the snapshot |
+| `danube vps snapshots clone <snapshot-id> --name <new>` | Create a NEW VPS from the snapshot (10-30 min; 404 = not enabled for your account or no such snapshot, 409 = another clone running, 422 = not exported / limit / name) |
+| `danube vps snapshots rm <snapshot-id>` | Delete a snapshot |
 
 #### Create a VPS
 
@@ -438,6 +515,26 @@ danube storage policy get my-bucket --json | jq '.data.custom_policy_statements'
   after the seconds it names. In `--json` mode an API error carries `retry_after_seconds` when the
   API sent a Retry-After.
 
+### Container Registry (`danube registry`)
+
+| Command | Description |
+|---|---|
+| `danube registry login` | Create a key and sign Docker in with it (`--scope`, `--name`, `--expires-in`, `--expires-at`); see "Pushing images" above |
+| `danube registry verify-push <repo>` | Check a push would be permitted, including the login Docker will present |
+| `danube registry keys ls` | List registry access keys (`--active`: neither revoked nor expired) |
+| `danube registry keys create <name>` | Create a key (`--scope push_pull\|pull`, `--expires-in 24h`, `--expires-at <iso>`) |
+| `danube registry keys rm <id>` | Revoke a key (alias `revoke`; `--force`/`--yes`; repeating it is harmless) |
+
+```bash
+danube registry keys create ci --scope push_pull --expires-in 30d
+echo "$TOKEN" | docker login cr.danubedata.ro -u <username> --password-stdin
+```
+
+- The token (`cr_...`) is shown once, when the key is created; save it then. `--json` returns it as
+  `data.token` next to the key's fields. `--expires-in` takes `90m`, `24h` or `30d`.
+- A key's name is unique in the project, revoked keys included. Creating a key needs the
+  `registry:credentials` token ability and the project owner, listing needs `registry:read`.
+
 ### Cache Instances (`danube cache`)
 
 Managed Redis / Valkey / Dragonfly in-memory stores.
@@ -574,6 +671,46 @@ status after a change to check its operation; an accepted change does not mean
 the database has finished applying it. For rollback, use `previous.fingerprint_sha256`
 from TLS status and make sure clients still trust that CA before acknowledging.
 
+### Queue Instances (`danube queue`)
+
+Managed RabbitMQ brokers and Kafka clusters. Commands that change or delete something, or that read credentials (`rm`, `update`, `start`, `stop`, `connection-info`, `users`, `schema-registry`, `client-properties`), take a queue by its exact name or full id, never by the beginning of an id.
+
+| Command | Description |
+|---------|-------------|
+| `danube queue ls [--provider rabbitmq\|kafka]` | List queue instances |
+| `danube queue create` | Create a queue instance (interactive or flags) |
+| `danube queue get <name-or-id>` | Show details |
+| `danube queue connection-info <name-or-id>` | Show connection details (Kafka: bootstrap address, SASL settings, kcat and Java snippets) |
+| `danube queue rm <name-or-id>` | Delete a queue instance and its data |
+| `danube queue users <queue>` | List a Kafka cluster's users and their ACL rules |
+| `danube queue users create <queue> <name> --acl <spec>...` | Create a Kafka user; the password is shown once |
+| `danube queue users update <queue> <name> --acl <spec>...` | Replace the user's ACL rules (`--none` removes all access) |
+| `danube queue users rotate-password <queue> <name>` | New password, shown once (old one stops working) |
+| `danube queue users rm <queue> <name>` | Delete a Kafka user |
+| `danube queue schema-registry <queue>` | Show the Schema Registry add-on (status, URL, username, password) |
+| `danube queue schema-registry enable\|disable\|rotate-password <queue>` | Manage it; `enable` asks to confirm the monthly price (`--yes` skips) |
+| `danube queue client-properties <queue> [-o file]` | Write the Kafka client properties file (mode 600, no overwrite without `--force`, `-o -` prints) |
+
+```bash
+# Kafka (write the version as --version=4.3)
+danube queue create --name events --provider kafka --profile kafka-small --version=4.3
+danube queue connection-info events
+
+# Users and ACLs: <resource>:<name>:<literal|prefix>:<ops>, repeat --acl for more rules
+danube queue users create events orders-app \
+  --acl topic:orders.:prefix:read,write,describe \
+  --acl group:billing:literal:read
+danube queue users update events orders-app --acl cluster:describe   # replaces all rules
+
+# Schema Registry and a ready-made client config
+danube queue schema-registry enable events
+danube queue client-properties events -o events.properties
+```
+
+ACL resources: `topic`, `group`, `transactional_id` (`<name>[:<literal|prefix>]:<ops>`, `literal` by default; `*` with `literal` means all; a name may contain colons, e.g. `group:app:consumer:prefix:read`; a name ending in `:literal` or `:prefix` needs the pattern written out) and `cluster` (operations only, e.g. `cluster:describe`). A queue named `ls`, `create`, `update`, `rm`, `rotate-password`, `show`, `enable` or `disable` is addressed by its id under `users` and `schema-registry`. The server has the final say on limits such as the number of rules.
+
+Kafka clusters do not support stop/start, snapshots or plan changes yet; the API says so when you try.
+
 ### Parameter Groups (`danube parameter-groups` / `danube pg`)
 
 Reusable engine configurations for cache / database / queue instances. System groups are read-only — clone them to customize.
@@ -636,10 +773,10 @@ Knative-based serverless containers with scale-to-zero.
 |---|---|
 | `danube rapids ls` | List serverless containers |
 | `danube rapids get <name-or-id>` | Show serverless container details |
-| `danube rapids create` | Create a new serverless container |
+| `danube rapids create` | Create a new serverless container (`--env`, `--env-file`, `--secret`, `--secret-file`) |
 | `danube rapids deploy <name-or-id>` | Deploy a serverless container from local directory |
 | `danube rapids redeploy <name-or-id>` | Redeploy a container with its current image (rolls out a new zero-downtime revision) |
-| `danube rapids update <name-or-id>` | Update a serverless container (`--wait`, `--env`, `--rm-env`, `--initial-scale`, `--scale-down-delay`) |
+| `danube rapids update <name-or-id>` | Update a serverless container (`--wait`, `--env`, `--env-file`, `--rm-env`, `--secret`, `--secret-file`, `--rm-secret`, `--initial-scale`, `--scale-down-delay`). Without `--wait` it only reports that the update was accepted |
 | `danube rapids rm <name-or-id>` | Delete a serverless container |
 | `danube rapids deployments <name-or-id>` | List deployments for a serverless container |
 | `danube rapids usage <name-or-id>` | Show usage and billing for a serverless container |
@@ -647,10 +784,10 @@ Knative-based serverless containers with scale-to-zero.
 | `danube rapids revisions <name-or-id>` | List Knative revisions with their conditions, plus Service and Route readiness |
 | `danube rapids events <name-or-id>` | Curated platform events for the container's service, revisions and pods |
 | `danube rapids diagnose <name-or-id>` | Correlate status, revisions, events and logs into ranked findings with remediation |
-| `danube rapids apply` | Create-or-update idempotently (`--wait`, `--idempotency-key`, `--env`, `--rm-env`, `--initial-scale`, `--scale-down-delay`) |
+| `danube rapids apply` | Create-or-update idempotently (`--wait`, `--idempotency-key`, `--env`, `--env-file`, `--rm-env`, `--secret`, `--secret-file`, `--rm-secret`, `--initial-scale`, `--scale-down-delay`) |
 | `danube rapids probe [name]` | Reach the public URL from outside: DNS, TLS, status, cold vs warm latency |
 | `danube rapids preflight --image <ref>` | Check namespace, credential, manifest, digest and architecture before deploying |
-| `danube rapids run <name-or-id> [-- <command...>]` | **Preview.** Run the container's image ONCE, on demand, as a Kubernetes Job (`--tag`, `--env`, `--timeout`, `--wait`, `--wait-timeout`, `--no-logs`) |
+| `danube rapids run <name-or-id> [-- <command...>]` | **Preview.** Run the container's image ONCE, on demand, as a Kubernetes Job (`--tag`, `--env`, `--env-file`, `--timeout`, `--wait`, `--wait-timeout`, `--no-logs`) |
 | `danube rapids runs ls <name-or-id>` | **Preview.** List runs for a container, newest first, 20 to a page (`--limit` up to 200, `--page` for older runs) |
 | `danube rapids runs show <name-or-id> <run-id>` | **Preview.** Show one run's status, exit code and timing |
 | `danube rapids runs logs <name-or-id> <run-id>` | **Preview.** Fetch a run's logs (`--follow` to poll until terminal) |
@@ -681,6 +818,50 @@ Diagnostics notes:
   progress, not that it failed.
 - Always pass `--since` to `logs`; without it the query covers only the last
   30 minutes.
+
+### Environment variables and secrets
+
+```bash
+danube rapids update my-api --env-file .env.production --wait    # dotenv file; - reads the standard input
+danube rapids update my-api --env DATABASE_HOST=db.internal LOG_LEVEL   # LOG_LEVEL is read from your shell
+danube rapids update my-api --secret-file secrets.env --secret API_KEY    # write-only, see below
+danube rapids update my-api --rm-secret OLD_KEY
+```
+
+- `--env KEY` with no `=` takes the value from the CLI's own environment and fails when it is
+  unset, so a value never has to be typed on the command line (where it lands in the process list and
+  shell history). `--env-file` reads dotenv text: `KEY=VALUE`, `#` comments, blank lines, an optional
+  `export `, single or double quotes (double quotes understand `\n`, `\"`, `\\`), no `$VAR`
+  interpolation. `--env` wins over the file.
+- **Secrets** (`--secret KEY[=VALUE]`, `--secret-file`, `--rm-secret KEY`, on `create`, `update` and
+  `apply`; `--rm-secret` not on `create`) are write-only: the API accepts them and never returns them, so
+  `rapids get` lists the names only and nothing, in this CLI or the API, can read a value back. A key
+  cannot be both a plain variable and a secret.
+- `rapids update` without `--wait` prints `Update accepted; rolling out generation N`: the change is
+  recorded and the rollout runs on after the command returns. Pass `--wait` to block until it is live.
+- A key is plain or secret, never both. Giving `--secret X` for a key that is plain now moves it in
+  the same write and says `moved X from plain to secret` on stderr (also under `--json`). The reverse
+  is never done quietly: `--env X` or an `--env-file` line for a key that is a secret is refused before
+  anything is written, naming the key; pass `--rm-secret X` as well to turn it back into a plain variable.
+- Because a secret cannot be read, `rapids apply --secret` cannot compare it; it sends it on every run.
+  When nothing else differs it sends only the secrets (and the environment snapshot), which the platform
+  skips as a no-op when the secrets are unchanged, so the run reports `unchanged` (the generation did
+  not move) instead of rolling out a revision. If any other field differs, the request carries it too
+  and a rollout follows.
+- Secret values are stored byte for byte. `--secret KEY=` sets an empty secret (the empty string);
+  only `--rm-secret KEY` removes one. In a `--secret-file`, an unquoted value ends at whitespace plus
+  `#` and is trimmed, like any dotenv file; quote a value (`KEY="  keep spaces # and hashes  "`) to keep
+  it exactly.
+- Secrets need a platform that stores them. A platform without them would ignore the field and report
+  success, so `update` and `apply` refuse before writing when the container does not list
+  `secret_environment_keys` ("nothing was changed"), and `create` fails if the container comes back
+  without the secrets you sent.
+- A value that spans lines (a PEM key) cannot be written in an `--env-file` or `--secret-file`: each
+  variable is one line, and a quote left open at the end of a line is an error. Pass it from your
+  environment instead: `KEY="$(cat key.pem)" danube rapids update my-api --secret KEY`. Backtick quotes
+  are read like single quotes (literal), and the backticks are not kept.
+- A refused `--env` or `--secret` argument is named by its position, never quoted, so a value typed
+  by mistake (`--secret DB_PASSWORD hunter2`) does not reach your CI log.
 
 ### Rapids runs (preview / early access)
 

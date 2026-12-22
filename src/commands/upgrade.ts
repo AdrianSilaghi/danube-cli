@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { isJsonMode, jsonEnvelope } from '../lib/json-mode.js';
-import { readConfig, writeConfig } from '../lib/config.js';
+import { readConfig, readStoredConfig, writeConfig } from '../lib/config.js';
 import { UsageError } from '../lib/errors.js';
 import { checkForUpdate, getCurrentVersion, PACKAGE_NAME } from '../lib/version.js';
 import { detectInstall, explainRefusal, performUpgrade } from '../lib/upgrade.js';
@@ -117,7 +117,7 @@ configCommand
       throw new UsageError(`Expected "true" or "false" for ${key}, got "${value}".`);
     }
 
-    const config = await readConfig();
+    const config = await readStoredConfig();
     if (config === null) {
       throw new UsageError('No CLI config found. Run `danube login` first.');
     }

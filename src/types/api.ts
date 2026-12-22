@@ -145,6 +145,25 @@ export interface PaginatedResponse<T> {
   pagination: Pagination;
 }
 
+export type RegistryKeyScope = 'push_pull' | 'pull';
+
+export interface RegistryAccessKey {
+  id: string;
+  name: string;
+  username: string;
+  scope: RegistryKeyScope;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+}
+
+/** The token (`cr_...`) is in this answer and nowhere else. */
+export interface CreateRegistryAccessKeyResponse {
+  key: RegistryAccessKey;
+  token: string;
+}
+
 export interface MessageResponse {
   message: string;
 }
@@ -483,6 +502,20 @@ export interface CacheSnapshot {
   updated_at: string;
 }
 
+export interface VpsSnapshot {
+  id: number;
+  name: string;
+  description: string | null;
+  status: string;
+  size_bytes: number | null;
+  size_gb: number | null;
+  vps_instance_id: string;
+  vps_instance?: { id: string; name: string; deleted_at: string | null };
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface CachePlanInfo {
   slug: string;
   display_name: string;
@@ -709,6 +742,17 @@ export interface ServerlessContainer {
   concurrency_target: number | null;
   timeout_seconds: number | null;
   environment_variables: Record<string, string> | null;
+  /**
+   * Names of the write-only secret variables, sorted. The values are never
+   * returned. Absent on a platform that predates secret variables.
+   */
+  secret_environment_keys?: string[];
+  /**
+   * Opaque marker of `environment_variables`. Send it back with them on update;
+   * the API refuses a write without a current one when the container has
+   * service connections.
+   */
+  environment_snapshot?: string;
   current_replicas: number;
   status: string;
   /**
@@ -1020,4 +1064,33 @@ export interface UptimeCheck {
 export interface UptimeCheckResponse {
   message: string;
   check: UptimeCheck;
+}
+
+export interface KafkaAclRule {
+  resource_type: string;
+  name?: string;
+  pattern?: string;
+  operations: string[];
+}
+
+export interface KafkaUser {
+  id: string;
+  name: string;
+  username: string;
+  status: string;
+  status_message: string | null;
+  acls: KafkaAclRule[];
+  created_at: string | null;
+  /** Only in the answer to a create or a rotation. */
+  password?: string;
+}
+
+export interface SchemaRegistry {
+  enabled: boolean;
+  status: string;
+  url: string | null;
+  username: string;
+  password: string | null;
+  monthly_price_cents: number;
+  enabled_at: string | null;
 }

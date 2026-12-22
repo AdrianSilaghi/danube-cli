@@ -175,7 +175,7 @@ describe('registry repository commands', () => {
 
     await expect(run(registryCommand, ['repos', 'rm-tag', 'proj/api', 'v1', '--force'])).rejects.toThrow();
 
-    expect(errSpy.mock.calls.join(' ')).toMatch(/did not confirm the delete/);
+    expect(errSpy.mock.calls.join(' ')).toMatch(/can be retried/);
     expect(output()).not.toMatch(/deleted/);
   });
 

@@ -7,6 +7,7 @@ import { resolveResource } from '../../lib/resolve.js';
 import { formatTable, statusColor, formatDate } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { confirmDestruction } from '../../lib/interactive.js';
+import { CLONE_SOURCE_TYPE, requireVolumeSnapshotSource } from '../../lib/clone-source.js';
 import type { CacheSnapshot, CacheInstance } from '../../types/api.js';
 
 const lsCommand = new Command('ls')
@@ -110,16 +111,13 @@ const cloneCommand = new Command('clone')
   .description('Clone a cache snapshot into a new instance')
   .argument('<snapshot-id>', 'Snapshot ID')
   .option('--name <name>', 'Name for the new cloned instance')
-  .option('--source-type <type>', 'volume_snapshot or velero_backup', 'volume_snapshot')
+  .option('--source-type <type>', 'Clone source; only volume_snapshot is available', CLONE_SOURCE_TYPE)
   .action(async (snapshotId: string, opts: { name?: string; sourceType: string }) => {
     if (!opts.name) {
       console.error(chalk.red('--name is required.'));
       process.exit(1);
     }
-    if (!['volume_snapshot', 'velero_backup'].includes(opts.sourceType)) {
-      console.error(chalk.red('--source-type must be volume_snapshot or velero_backup.'));
-      process.exit(1);
-    }
+    requireVolumeSnapshotSource(opts.sourceType);
 
     const api = await ApiClient.create();
     const spinner = isJsonMode() ? null : ora('Cloning snapshot...').start();

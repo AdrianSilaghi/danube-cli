@@ -184,10 +184,30 @@ describe('database snapshots', () => {
       });
     });
 
-    it('rejects bad --source-type', async () => {
-      await expect(snapshotsCommand.parseAsync([
-        'node', 'test', 'clone', 'snap-1', '--name', 'x', '--source-type', 'bogus',
-      ])).rejects.toThrow(ExitError);
+    it('rejects an unknown --source-type without calling the API', async () => {
+      await expect(
+        snapshotsCommand.parseAsync(['node', 'test', 'clone', 'snap-1', '--name', 'x', '--source-type', 'bogus']),
+      ).rejects.toThrow(ExitError);
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it('rejects --source-type velero_backup with a message, without calling the API', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        await expect(
+          snapshotsCommand.parseAsync(['node', 'test', 'clone', 'snap-1', '--name', 'x', '--source-type', 'velero_backup']),
+        ).rejects.toThrow(ExitError);
+        expect(errors.mock.calls.flat().join(' ')).toMatch(/velero_backup \(offsite backup\) clones are not available for caches and databases/);
+        expect(mockPost).not.toHaveBeenCalled();
+      } finally {
+        errors.mockRestore();
+      }
+    });
+
+    it('still accepts an explicit --source-type volume_snapshot', async () => {
+      mockPost.mockResolvedValue({ message: 'ok', instance: { id: 'x-2', name: 'x' } });
+      await snapshotsCommand.parseAsync(['node', 'test', 'clone', 'snap-1', '--name', 'x', '--source-type', 'volume_snapshot']);
+      expect(mockPost).toHaveBeenCalledWith('/api/v1/snapshots/database/snap-1/clone', expect.objectContaining({ source_type: 'volume_snapshot' }));
     });
   });
 
