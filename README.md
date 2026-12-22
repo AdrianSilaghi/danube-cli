@@ -584,6 +584,12 @@ Managed MySQL / PostgreSQL / MariaDB with read-replica support.
 | `danube database start <name-or-id>` | Start a stopped database |
 | `danube database stop <name-or-id>` | Stop a running database |
 | `danube database credentials <name-or-id>` | Show connection URL, username, and password |
+| `danube database ca-certificate <name-or-id> [--output <path>]` | Download the public PostgreSQL CA certificate |
+| `danube database tls status <name-or-id> [--output <path>]` | Show public TLS state and optionally export the pending trust bundle |
+| `danube database tls ca-stage <name-or-id> --mode managed\|byo --expected-revision <n>` | Stage a CA without activating it |
+| `danube database tls ca-activate <name-or-id> --stage-id <uuid> --fingerprint <sha256> --expected-revision <n> --clients-trust-ca` | Activate the reviewed CA after clients trust it |
+| `danube database tls ca-cancel <name-or-id> --stage-id <uuid> --expected-revision <n>` | Cancel a specific pending CA |
+| `danube database tls ca-rollback <name-or-id> --fingerprint <sha256> --expected-revision <n> --clients-trust-ca` | Restore the previous CA after clients trust it |
 | `danube database metrics <name-or-id>` | Show memory, connections, query throughput, and health |
 | `danube database dns enable <name-or-id>` | Enable public DNS |
 | `danube database dns disable <name-or-id>` | Disable public DNS |
@@ -608,6 +614,72 @@ danube database create --name my-db --provider postgresql --datacenter fsn1 --pr
 ```
 
 Plans and prices in the interactive picker are fetched live from the API.
+
+#### Verify a PostgreSQL connection
+
+Download the public CA certificate to a new file, then verify the server's
+hostname and certificate when connecting:
+
+```bash
+danube database ca-certificate my-db --output ca.pem
+psql "host=<database-endpoint> port=<port> dbname=app user=<username> sslmode=verify-full sslrootcert=ca.pem"
+
+# Print PEM, or retrieve the public certificate with its metadata.
+danube database ca-certificate my-db
+danube database ca-certificate my-db --json
+```
+
+`--output` creates an owner-only file (mode `0600`) and refuses to replace an
+existing file or follow a symlink. Without it,
+the command prints PEM to stdout. `--json` returns `ca_certificate`, `expires_at`
+and `fingerprint_sha256` in the standard envelope. The complete PEM bundle is
+preserved when it contains overlapping CAs during rotation. Only operator-managed
+PostgreSQL databases have a CA to download; no password or private key is
+included. Use the port of the endpoint you connect to: a public endpoint's port
+is not necessarily 5432.
+
+#### Stage and activate a PostgreSQL CA
+
+TLS lifecycle commands require the exact instance name or full ID. Every
+change requires the revision you reviewed in `tls status`; a stale revision
+fails rather than applying a change against newer state.
+
+```bash
+danube database tls status my-db --json
+
+# Use the revision from that status; staging never activates the CA.
+danube database tls ca-stage my-db --mode managed --expected-revision <revision> --output trust-bundle.pem
+
+# Or provide your own CA and its private key using file paths only.
+danube database tls ca-stage my-db --mode byo --expected-revision <revision> \
+  --ca-certificate-file ./my-ca.pem --ca-private-key-file ./my-ca.key \
+  --output trust-bundle.pem
+
+# Install the old+new public trust bundle in every client before activation.
+danube database tls status my-db --json
+danube database tls ca-activate my-db --stage-id <pending-id> \
+  --fingerprint <pending-fingerprint> --expected-revision <latest-revision> --clients-trust-ca
+```
+
+The two staging examples are alternatives. Public bundle exports create new
+files and refuse overwrites. `tls status --output <new-path>` can export the
+pending bundle again. Private key contents are never accepted inline or
+printed: an error from BYO staging that holds a line of the key file is
+replaced by a general one.
+
+Your own CA has to be:
+
+- one self-signed ECDSA root certificate (P-256 or P-384, not RSA, no
+  intermediate chain) with its matching private key, both PEM;
+- an unencrypted private key;
+- allowed to sign certificates, valid now and for at least 100 more days;
+- at most 32768 bytes per file.
+
+Activation and rollback require `--clients-trust-ca`, an acknowledgement that
+every client trusts the destination CA. There is no automatic activation. Read
+status after a change to check its operation; an accepted change does not mean
+the database has finished applying it. For rollback, use `previous.fingerprint_sha256`
+from TLS status and make sure clients still trust that CA before acknowledging.
 
 ### Queue Instances (`danube queue`)
 
