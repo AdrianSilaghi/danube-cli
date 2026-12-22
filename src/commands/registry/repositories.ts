@@ -166,8 +166,9 @@ const tagsCommand = new Command('tags')
 /**
  * Reports a refusal for what it is, then rethrows so the exit code stays non-zero.
  *
- * 503: the registry did not confirm the delete, so nothing was removed and a
- * retry may help. 409: a serverless container was deployed from this image —
+ * 503: a retry may help. What was removed, if anything, differs between causes
+ * (unconfirmed, stopped halfway, repository busy), so only the API's message,
+ * printed with the rethrown error, says it. 409: a serverless container was deployed from this image —
  * Knative pinned its digest into that revision, so deleting the manifest would
  * break the container's next cold start. The API names the container(s);
  * `--delete-in-use` is the deliberate override, kept separate from `--force`
@@ -176,9 +177,7 @@ const tagsCommand = new Command('tags')
 function reportDeleteRefusal(error: unknown): never {
   const status = statusOf(error);
   if (status === 503) {
-    console.error(
-      chalk.yellow('The registry did not confirm the delete, so nothing was removed. This is retryable.'),
-    );
+    console.error(chalk.yellow('The delete can be retried.'));
   }
   if (status === 409) {
     console.error(
