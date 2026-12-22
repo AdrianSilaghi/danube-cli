@@ -68,7 +68,21 @@ describe('registry repos rm-tag / rm', () => {
     ).rejects.toThrow();
 
     const printed = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
-    expect(printed).toContain('retryable');
+    expect(printed).toContain('can be retried');
+  });
+
+  // What was and was not removed is the API's to say: a delete can stop halfway.
+  it('claims nothing about what was removed when rm stops halfway', async () => {
+    const partial = 'The registry did not confirm every delete: 1 image was deleted, the others are still listed.';
+    mockDelete.mockRejectedValue(new ApiError(503, partial));
+
+    await expect(
+      registryCommand.parseAsync(['node', 'test', 'repos', 'rm', 'acme/web', '--force']),
+    ).rejects.toThrow(partial);
+
+    const printed = errorSpy.mock.calls.map((call) => String(call[0])).join('\n');
+    expect(printed).toContain('can be retried');
+    expect(printed).not.toContain('nothing was removed');
   });
 
   it('passes force=1 to the API with --delete-in-use', async () => {
