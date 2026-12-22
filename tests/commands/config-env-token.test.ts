@@ -91,6 +91,32 @@ describe('commands that rewrite the config file never persist the environment', 
     expect(await readFileConfig()).toEqual({ token: 'file-token', teamId: 2, teamName: 'Team B' });
   });
 
+  it('project select does not write the token back after a logout during its prompt', async () => {
+    envMatchesStored();
+    mockSelect.mockImplementation(async () => {
+      await rm(configFile);
+      return 2;
+    });
+
+    await expect(projectCommand.parseAsync(['node', 'test', 'select'])).rejects.toThrow(/danube login/);
+
+    await expect(readFile(configFile, 'utf-8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('project select does not save into a login made during its prompt', async () => {
+    delete process.env.DANUBE_TOKEN;
+    delete process.env.DANUBE_API_BASE;
+    const other = { token: 'another-account' };
+    mockSelect.mockImplementation(async () => {
+      await writeFile(configFile, JSON.stringify(other));
+      return 2;
+    });
+
+    await expect(projectCommand.parseAsync(['node', 'test', 'select'])).rejects.toThrow(/changed/);
+
+    expect(await readFileConfig()).toEqual(other);
+  });
+
   it('project select does not save into a file whose token differs from the env token that validated the list', async () => {
     await expect(projectCommand.parseAsync(['node', 'test', 'select', '--project', '2'])).rejects.toThrow(/wrong token/);
 

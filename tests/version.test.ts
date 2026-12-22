@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFile, rm, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, rm, mkdir, writeFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -35,6 +35,15 @@ describe('version', () => {
   afterEach(async () => {
     await rm(testDir, { recursive: true, force: true });
     vi.restoreAllMocks();
+  });
+
+  it('creates the CLI folder for the user only when it caches a check', async () => {
+    await rm(testDir, { recursive: true, force: true });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ version: '9.9.9' })));
+
+    await checkForUpdate({ force: true });
+
+    expect((await stat(join(testDir, '.danube'))).mode & 0o777).toBe(0o700);
   });
 
   describe('getCurrentVersion', () => {

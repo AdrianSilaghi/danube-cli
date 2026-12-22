@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtemp, writeFile, readFile, readdir, stat, rm, symlink, mkdir, utimes, chmod } from 'node:fs/promises';
 import { tmpdir, homedir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 
 // The real file system, except that the move into place and the age of a lock can be made to fail.
 const faults = vi.hoisted(() => ({ rename: false, statGoneOnce: false, statDenied: false }));
@@ -61,6 +61,17 @@ describe('recorded login keys', () => {
     expect(await readLoginKeys('/root/.docker', 'cr.example', file)).toEqual([{ keyId: 'k-2', teamId: null }]);
     expect(await readLoginKeys('/home/u/.docker', 'other.example', file)).toEqual([{ keyId: 'k-3', teamId: 5 }]);
     expect(await readFile(file, 'utf-8')).not.toMatch(/cr_|token/i);
+  });
+
+  it('creates its folder for the user only, for the lock and for the record', async () => {
+    for (const create of [
+      (file: string) => writeLoginKeys('/d', 'h', [{ keyId: 'k', teamId: 1 }], file),
+      async (file: string) => (await acquireLoginLock(file))?.release(),
+    ]) {
+      const file = await fileIn();
+      await create(file);
+      expect((await stat(dirname(file))).mode & 0o777).toBe(0o700);
+    }
   });
 
   it('is readable by the user only', async () => {

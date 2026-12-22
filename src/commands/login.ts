@@ -58,6 +58,7 @@ export const loginCommand = new Command('login')
     token = token.trim();
 
     // Validate token by calling /api/user
+    let user: User;
     try {
       const res = await fetch(`${getApiBase()}/api/user`, {
         headers: {
@@ -74,22 +75,27 @@ export const loginCommand = new Command('login')
         throw new ApiError(res.status, `Validation failed with status ${res.status}`);
       }
 
-      const user = (await res.json()) as User;
-      const apiBase = getApiBase();
-      const config: { token: string; apiBase?: string } = { token };
-      if (apiBase !== 'https://danubedata.ro') {
-        config.apiBase = apiBase;
-      }
-      const locked = await lockedProject(apiBase, token);
-      await writeConfig(locked ? { ...config, teamId: locked.id, teamName: locked.name } : config);
-
-      console.log(chalk.green(`\nAuthenticated as ${chalk.bold(user.name)} (${user.email})`));
-      if (locked) {
-        console.log(`Selected project: ${chalk.bold(locked.name)} ${chalk.dim('(the only project this token works in)')}`);
-      }
+      user = (await res.json()) as User;
     } catch (err) {
       if (err instanceof ApiError) throw err;
       console.error(chalk.red('Failed to connect to DanubeData API.'));
       process.exit(1);
+    }
+
+    const apiBase = getApiBase();
+    const config: { token: string; apiBase?: string } = { token };
+    if (apiBase !== 'https://danubedata.ro') {
+      config.apiBase = apiBase;
+    }
+    const locked = await lockedProject(apiBase, token);
+    try {
+      await writeConfig(locked ? { ...config, teamId: locked.id, teamName: locked.name } : config);
+    } catch (err) {
+      throw new Error(`Your token is valid but could not be saved: ${(err as Error).message}`);
+    }
+
+    console.log(chalk.green(`\nAuthenticated as ${chalk.bold(user.name)} (${user.email})`));
+    if (locked) {
+      console.log(`Selected project: ${chalk.bold(locked.name)} ${chalk.dim('(the only project this token works in)')}`);
     }
   });
