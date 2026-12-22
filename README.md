@@ -284,7 +284,8 @@ the exit code, or on `findings[].severity`, never on `success`.
 (dotfiles managers), and the CLI keeps it one:
 
 - `danube logout` deletes an ordinary file. A linked one is kept and emptied, so the token does not stay readable
-  under its other name. If the token cannot be removed (a read-only target), the command says where it is and fails.
+  under its other name. If the token cannot be removed (a read-only
+  file system, or a file you do not own), the command says where it is and fails.
 - A save replaces the file in one step, except for a hard link, which has to be rewritten in place. A crash, or two
   saves at the same moment, can leave such a file unreadable; `danube login` writes it again. Hard-link snapshots of
   it (`cp -al`) change with it.

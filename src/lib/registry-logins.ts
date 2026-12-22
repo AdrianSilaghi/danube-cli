@@ -76,7 +76,7 @@ export async function writeLoginKeys(
   if (records.length === 0) delete store[key];
   else store[key] = [...records];
 
-  await mkdir(dirname(file), { recursive: true });
+  await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, JSON.stringify(store, null, 2) + '\n', { mode: 0o600 });
@@ -115,7 +115,7 @@ export async function acquireLoginLock(
   const startedAt = Date.now();
 
   try {
-    await mkdir(dirname(file), { recursive: true });
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 });
 
     for (;;) {
       try {

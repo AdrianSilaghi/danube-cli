@@ -47,6 +47,7 @@ describe('the config file on disk', () => {
 
   afterEach(async () => {
     await chmod(configDir, 0o755).catch(() => {});
+    await chmod(otherDir, 0o755).catch(() => {});
     await rm(testDir, { recursive: true, force: true });
   });
 
@@ -158,5 +159,36 @@ describe('the config file on disk', () => {
     await writeConfig({ token: 'new' });
 
     expect((await readdir(configDir)).sort()).toEqual([running, 'config.json', 'notes.tmp'].sort());
+  });
+
+  it.skipIf(process.getuid?.() === 0)('logs out past a temporary file it cannot delete, then names it', async () => {
+    const leftover = join(otherDir, tempName(DEAD_PID));
+    await writeFile(otherName, oldContent);
+    await writeFile(leftover, oldContent);
+    await symlink(otherName, configFile);
+    await chmod(otherDir, 0o500);
+
+    await expect(deleteConfig()).rejects.toThrow(/Logged out, but could not delete .*\.tmp, which may hold a token/);
+
+    expect(await readFile(otherName, 'utf-8')).toBe('{}\n');
+  });
+
+  it.skipIf(process.getuid?.() === 0)('saves past a temporary file it cannot delete', async () => {
+    await writeFile(otherName, oldContent);
+    await symlink(otherName, configFile);
+    await writeFile(join(configDir, tempName(DEAD_PID)), oldContent);
+    await chmod(configDir, 0o500);
+
+    await writeConfig({ token: 'new' });
+
+    expect(JSON.parse(await readFile(otherName, 'utf-8'))).toEqual({ token: 'new' });
+  });
+
+  it('creates its folder for the user only', async () => {
+    await rm(configDir, { recursive: true });
+
+    await writeConfig({ token: 'new' });
+
+    expect(await mode(configDir)).toBe(0o700);
   });
 });

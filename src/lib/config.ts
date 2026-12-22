@@ -69,7 +69,7 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 }
 
 export async function writeConfig(config: DanubeConfig): Promise<void> {
-  await mkdir(CONFIG_DIR, { recursive: true });
+  await mkdir(CONFIG_DIR, { recursive: true, mode: 0o700 });
   const content = JSON.stringify(config, null, 2) + '\n';
   const current = await stat(CONFIG_FILE).catch(() => null);
 
@@ -105,12 +105,19 @@ export async function writeConfig(config: DanubeConfig): Promise<void> {
 
 /**
  * Removes the stored token. Nothing to remove (no file, a link that leads nowhere, not a file) is a success;
- * a token that cannot be removed throws.
+ * a token that cannot be removed throws, and so does a leftover temporary file that may hold one.
  */
 export async function deleteConfig(): Promise<void> {
   const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  const left = await removeTempFiles([CONFIG_DIR, dirname(target)]);
+  await removeToken(target);
+  if (left.length > 0) {
+    throw new Error(`Logged out, but could not delete ${left.join(', ')}, which may hold a token: remove it by hand.`);
+  }
+}
+
+async function removeToken(target: string): Promise<void> {
   try {
-    await removeTempFiles([CONFIG_DIR, dirname(target)]);
     const file = await stat(CONFIG_FILE);
     if (!file.isFile()) return;
     if (file.nlink === 1 && !(await lstat(CONFIG_FILE)).isSymbolicLink()) {
@@ -138,14 +145,18 @@ async function overwrite(path: string, content: string): Promise<void> {
   }
 }
 
-/** A save that was killed leaves its temporary file, token and all. */
-async function removeTempFiles(dirs: string[], keep: (pid: number) => boolean = () => false): Promise<void> {
+/** A save that was killed leaves its temporary file, token and all. Returns the ones that could not be deleted. */
+async function removeTempFiles(dirs: string[], keep: (pid: number) => boolean = () => false): Promise<string[]> {
+  const left: string[] = [];
   for (const dir of new Set(dirs)) {
     for (const name of await readdir(dir).catch(() => [])) {
       const pid = TEMP_FILE.exec(name)?.[1];
-      if (pid !== undefined && !keep(Number(pid))) await rm(join(dir, name), { force: true });
+      if (pid === undefined || keep(Number(pid))) continue;
+      const path = join(dir, name);
+      await rm(path, { force: true }).catch(() => left.push(path));
     }
   }
+  return left;
 }
 
 function isRunning(pid: number): boolean {
