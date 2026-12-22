@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../../../src/lib/errors.js';
 import { setJsonMode } from '../../../src/lib/json-mode.js';
 
 const mockGet = vi.fn();
@@ -97,6 +98,26 @@ describe('database ca-certificate', () => {
     expect(await readFile(path, 'utf8')).toBe(certificate.ca_certificate);
     expect(log).toHaveBeenCalledTimes(1);
     expect(JSON.parse(log.mock.calls[0]![0]).data).toEqual(certificate);
+  });
+
+  it('refuses the beginning of an ID, which could be another database', async () => {
+    await expect(caCertificateCommand.parseAsync(['node', 'test', 'db'])).rejects.toThrow('db');
+    expect(mockGet).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses an empty --output instead of printing the certificate', async () => {
+    await expect(caCertificateCommand.parseAsync(['node', 'test', 'db-1', '--output', '']))
+      .rejects.toThrow('--output needs a file path');
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(stdout).not.toHaveBeenCalled();
+  });
+
+  it('says which databases have a downloadable CA when the API answers 404', async () => {
+    mockGet.mockReset().mockResolvedValueOnce({ data: [{ id: 'db-1', name: 'my-db' }] })
+      .mockRejectedValueOnce(new ApiError(404, 'Not Found'));
+
+    await expect(caCertificateCommand.parseAsync(['node', 'test', 'db-1']))
+      .rejects.toMatchObject({ statusCode: 404, message: expect.stringContaining('only for operator-managed PostgreSQL') });
   });
 
   it('does not create an output file when the API refuses the request', async () => {

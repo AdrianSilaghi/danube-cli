@@ -2,8 +2,9 @@ import { createReadStream } from 'node:fs';
 import { open, rm, writeFile } from 'node:fs/promises';
 import { Command } from 'commander';
 import { ApiClient } from '../../lib/api-client.js';
-import { ApiError, ConfirmationRequiredError, MissingFlagsError, UsageError } from '../../lib/errors.js';
+import { ApiError, ConfirmationRequiredError, MissingFlagsError, NotAuthenticatedError, UsageError } from '../../lib/errors.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
+import { requireOutputPath } from '../../lib/output-path.js';
 import { resolveResource } from '../../lib/resolve.js';
 import { refuseRepeatedFlags, singleValue } from '../../lib/single-value-flag.js';
 import type { DatabaseInstance } from '../../types/api.js';
@@ -85,14 +86,14 @@ async function readPem(path: string, flag: string): Promise<string> {
   try {
     for await (const chunk of createReadStream(path)) {
       size += chunk.length;
-      if (size > 65536) throw new UsageError(`${flag} must contain 1–65536 bytes of PEM.`);
+      if (size > 32768) throw new UsageError(`${flag} must contain 1–32768 bytes of PEM.`);
       chunks.push(chunk);
     }
   } catch (error) {
     if (error instanceof UsageError) throw error;
     throw new UsageError(`Cannot read the file supplied by ${flag}.`);
   }
-  if (size === 0) throw new UsageError(`${flag} must contain 1–65536 bytes of PEM.`);
+  if (size === 0) throw new UsageError(`${flag} must contain 1–32768 bytes of PEM.`);
   return Buffer.concat(chunks).toString('utf8');
 }
 
@@ -110,13 +111,20 @@ async function stageBody(opts: StageOptions): Promise<Record<string, unknown>> {
     ca_private_key: await readPem(keyPath, '--ca-private-key-file') };
 }
 
+/** Whether anything the CLI would print of this error holds a line of the private key file. */
+function echoesKey(error: unknown, key: string): boolean {
+  const { message, errors, cause, meta } = error as ApiError;
+  const printed = JSON.stringify([message, errors, cause, meta]);
+  return key.split(/\r?\n/).some((line) => line.trim() && printed.includes(JSON.stringify(line.trim()).slice(1, -1)));
+}
+
 async function stageCa(api: ApiClient, path: string, body: Record<string, unknown>, output?: string): Promise<TlsStatus> {
   const file = output ? await open(output, 'wx', 0o600) : null;
   try {
     let res: Response;
     try { res = await api.post<Response>(`${path}/ca/stage`, body); }
     catch (error) {
-      if (body.mode !== 'byo') throw error;
+      if (body.mode !== 'byo' || error instanceof NotAuthenticatedError || !echoesKey(error, body.ca_private_key as string)) throw error;
       const message = 'CA staging failed. Check tls status before retrying; private-key error details are suppressed.';
       throw error instanceof ApiError ? new ApiError(error.statusCode, message) : new Error(message);
     }
@@ -140,6 +148,7 @@ const statusCommand = new Command('status')
   .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('--output <path>', 'Save the pending public trust bundle to a new file')
   .action(async (reference: string, opts: { output?: string }) => {
+    requireOutputPath(opts.output);
     const { api, path } = await tlsResource(reference);
     const res = await api.get<Response>(path);
     if (opts.output) await writeFile(opts.output, pendingBundle(res.data), { flag: 'wx', mode: 0o600 });
@@ -148,10 +157,11 @@ const statusCommand = new Command('status')
 
 const stageCommand = changeCommand('ca-stage', 'Stage a managed or BYO CA without activating it')
   .option('--mode <mode>', 'managed or byo', singleValue('--mode'))
-  .option('--ca-certificate-file <path>', 'BYO public CA PEM file', singleValue('--ca-certificate-file'))
-  .option('--ca-private-key-file <path>', 'BYO private key PEM file (never printed)', singleValue('--ca-private-key-file'))
+  .option('--ca-certificate-file <path>', 'BYO public CA PEM file: one self-signed P-256 or P-384 root, valid 100+ days', singleValue('--ca-certificate-file'))
+  .option('--ca-private-key-file <path>', 'BYO unencrypted private key PEM file (never printed)', singleValue('--ca-private-key-file'))
   .option('--output <path>', 'Save the pending public trust bundle to a new file', singleValue('--output'))
   .action(async (reference: string, opts: StageOptions) => {
+    requireOutputPath(opts.output);
     const body = await stageBody(opts);
     const { api, path } = await tlsResource(reference);
     printStatus(await stageCa(api, path, body, opts.output));

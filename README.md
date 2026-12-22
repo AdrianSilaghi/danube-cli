@@ -622,7 +622,7 @@ hostname and certificate when connecting:
 
 ```bash
 danube database ca-certificate my-db --output ca.pem
-psql "host=<database-endpoint> dbname=app user=<username> sslmode=verify-full sslrootcert=ca.pem"
+psql "host=<database-endpoint> port=<port> dbname=app user=<username> sslmode=verify-full sslrootcert=ca.pem"
 
 # Print PEM, or retrieve the public certificate with its metadata.
 danube database ca-certificate my-db
@@ -633,8 +633,10 @@ danube database ca-certificate my-db --json
 existing file or follow a symlink. Without it,
 the command prints PEM to stdout. `--json` returns `ca_certificate`, `expires_at`
 and `fingerprint_sha256` in the standard envelope. The complete PEM bundle is
-preserved when it contains overlapping CAs during rotation. The endpoint must
-support CA downloads; no password or private key is included.
+preserved when it contains overlapping CAs during rotation. Only operator-managed
+PostgreSQL databases have a CA to download; no password or private key is
+included. Use the port of the endpoint you connect to: a public endpoint's port
+is not necessarily 5432.
 
 #### Stage and activate a PostgreSQL CA
 
@@ -661,9 +663,17 @@ danube database tls ca-activate my-db --stage-id <pending-id> \
 
 The two staging examples are alternatives. Public bundle exports create new
 files and refuse overwrites. `tls status --output <new-path>` can export the
-pending bundle again. BYO files must contain 1–65536 bytes of PEM; private key
-contents are never accepted inline or printed, and error details from BYO
-staging are suppressed to avoid echoing a key.
+pending bundle again. Private key contents are never accepted inline or
+printed: an error from BYO staging that holds a line of the key file is
+replaced by a general one.
+
+Your own CA has to be:
+
+- one self-signed ECDSA root certificate (P-256 or P-384, not RSA, no
+  intermediate chain) with its matching private key, both PEM;
+- an unencrypted private key;
+- allowed to sign certificates, valid now and for at least 100 more days;
+- at most 32768 bytes per file.
 
 Activation and rollback require `--clients-trust-ca`, an acknowledgement that
 every client trusts the destination CA. There is no automatic activation. Read

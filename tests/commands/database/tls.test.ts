@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '../../../src/lib/errors.js';
+import { ApiError, NotAuthenticatedError } from '../../../src/lib/errors.js';
 import { setJsonMode } from '../../../src/lib/json-mode.js';
 
 const mockGet = vi.fn();
@@ -224,11 +224,11 @@ describe('database TLS CA lifecycle', () => {
     expect(mockPost).not.toHaveBeenCalled();
   });
 
-  it.each([0, 65537])('refuses a BYO PEM file of %i bytes', async size => {
+  it.each([0, 32769])('refuses a BYO PEM file of %i bytes', async size => {
     const path = join(directory, 'ca.pem');
     await writeFile(path, Buffer.alloc(size));
     await expect(run('ca-stage', 'db-1', ...revision, '--mode', 'byo', '--ca-certificate-file', path, '--ca-private-key-file', path))
-      .rejects.toThrow('1–65536 bytes');
+      .rejects.toThrow('1–32768 bytes');
     expect(mockPost).not.toHaveBeenCalled();
   });
 
@@ -237,6 +237,59 @@ describe('database TLS CA lifecycle', () => {
     mockPost.mockRejectedValue(new ApiError(409, 'Revision changed'));
     await expect(run('ca-stage', 'db-1', ...revision, '--mode', 'managed', '--output', path)).rejects.toThrow('Revision changed');
     await expect(readFile(path)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  const stageByo = async (error: Error) => {
+    const path = join(directory, 'ca.key');
+    await writeFile(path, '-----BEGIN PRIVATE KEY-----\r\nc2VjcmV0LWtleS1ib2R5\r\n-----END PRIVATE KEY-----\r\n');
+    mockPost.mockRejectedValue(error);
+    return run('ca-stage', 'db-1', ...revision, '--mode', 'byo',
+      '--ca-certificate-file', path, '--ca-private-key-file', path).catch(thrown => thrown);
+  };
+
+  it.each([
+    new ApiError(422, 'RSA CAs are not supported.', { ca_certificate: ['RSA CAs are not supported.'] }),
+    new ApiError(409, 'Certificate settings changed.'),
+    new NotAuthenticatedError(),
+    new Error('Request timed out after 30000ms'),
+  ])('passes on why BYO staging failed: $message', async error => {
+    expect(await stageByo(error)).toBe(error);
+  });
+
+  it.each([
+    new ApiError(422, 'Invalid', { ca_private_key: ['c2VjcmV0LWtleS1ib2R5'] }),
+    new ApiError(500, 'Failed', undefined, { code: 'x', message: 'got c2VjcmV0LWtleS1ib2R5' }),
+    new ApiError(500, 'Failed', undefined, undefined, { input: 'c2VjcmV0LWtleS1ib2R5' }),
+  ])('suppresses a BYO API error that holds a line of the key file', async error => {
+    const thrown = await stageByo(error);
+    expect(thrown.message).toContain('CA staging failed');
+    expect(JSON.stringify([thrown.message, thrown])).not.toContain('c2VjcmV0');
+  });
+
+  it.each(['ca-cancel', 'ca-rollback'])('refuses the beginning of an ID for %s', async command => {
+    const flags = command === 'ca-cancel' ? ['--stage-id', stageId] : ['--fingerprint', fingerprint, '--clients-trust-ca'];
+    await expect(run(command, 'db', ...revision, ...flags)).rejects.toThrow('db');
+    expect(mockPost).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('refuses a repeated revision', async () => {
+    await expect(run('ca-stage', 'db-1', '--mode', 'managed', ...revision, '--expected-revision', '2'))
+      .rejects.toThrow('--expected-revision was given more than once');
+    expect(mockPost).not.toHaveBeenCalled();
+  });
+
+  it('does not overwrite a file when exporting the bundle from status', async () => {
+    const path = join(directory, 'bundle.pem');
+    await writeFile(path, 'existing');
+    await expect(run('status', 'db-1', '--output', path)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await readFile(path, 'utf8')).toBe('existing');
+  });
+
+  it.each([['status', 'db-1'], ['ca-stage', 'db-1', ...revision, '--mode', 'managed']])('refuses an empty --output for %s', async (...args) => {
+    await expect(run(...args, '--output', '')).rejects.toThrow('--output needs a file path');
+    expect(mockGet).not.toHaveBeenCalled();
+    expect(mockPost).not.toHaveBeenCalled();
   });
 
   it('redacts non-API errors from BYO staging as well', async () => {
