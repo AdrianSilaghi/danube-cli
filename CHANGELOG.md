@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.12.0
+
+Includes what was prepared as 1.11.4, which was never tagged or published.
+
+### New
+
+- `danube database ca-certificate <name-or-id>` downloads the public CA certificate of a PostgreSQL database.
+- `danube database tls` shows TLS state and stages, activates, cancels or rolls back a database CA (`status`, `ca-stage`, `ca-activate`, `ca-cancel`, `ca-rollback`).
+
+### Fixed
+
+- `danube logout` no longer leaves the token readable under the other name of a hard-linked `config.json`, and `project select` no longer writes a token back after a logout during its prompt.
+- The CLI creates `~/.danube` with mode 0700. An existing folder keeps its mode.
+- `danube registry repos rm` and `rm-tag` no longer claim that nothing was removed when a delete is refused.
