@@ -155,7 +155,7 @@ const selectCommand = new Command('select')
     }
 
     const config = await readConfig();
-    const stored = await storedConfigToSaveInto();
+    const { token } = await storedConfigToSaveInto();
 
     const teamId = await select({
       message: 'Select a project:',
@@ -168,6 +168,11 @@ const selectCommand = new Command('select')
 
     const team = teams.find(t => t.id === teamId)!;
 
+    // Read again: a logout or login in another terminal during the prompt must not be written over.
+    const stored = await storedConfigToSaveInto();
+    if (stored.token !== token) {
+      throw new UsageError('The saved login changed while you were choosing. Run `danube project select` again.');
+    }
     await writeConfig({ ...stored, teamId: team.id, teamName: team.name });
 
     if (isJsonMode()) {

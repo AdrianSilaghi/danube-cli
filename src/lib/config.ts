@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, rm, rename, realpath, stat, lstat, chmod } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename, realpath, stat, lstat, chmod, open, readdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -18,6 +18,8 @@ export interface DanubeConfig {
 
 export const CONFIG_DIR = join(homedir(), '.danube');
 const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
+/** The temporary files of `writeConfig`, which hold a token; the group is the pid of the writer. */
+const TEMP_FILE = /^\.config\.json\.(\d+)\.[0-9a-f-]{36}\.tmp$/;
 
 export function getApiBase(): string {
   const base = process.env.DANUBE_API_BASE;
@@ -40,7 +42,9 @@ export function getApiBase(): string {
 export async function readStoredConfig(): Promise<DanubeConfig | null> {
   try {
     const raw = await readFile(CONFIG_FILE, 'utf-8');
-    return JSON.parse(raw) as DanubeConfig;
+    const config = JSON.parse(raw) as DanubeConfig | null;
+    // `logout` empties a linked file to `{}`: without a token there is no config.
+    return config?.token ? config : null;
   } catch {
     // No config file
     return null;
@@ -66,19 +70,29 @@ export async function readConfig(): Promise<DanubeConfig | null> {
 
 export async function writeConfig(config: DanubeConfig): Promise<void> {
   await mkdir(CONFIG_DIR, { recursive: true });
+  const content = JSON.stringify(config, null, 2) + '\n';
+  const current = await stat(CONFIG_FILE).catch(() => null);
+
+  // A link whose target does not exist yet: write through it, which creates the target.
+  if (current === null && (await lstat(CONFIG_FILE).catch(() => null))?.isSymbolicLink()) {
+    await writeFile(CONFIG_FILE, content, { mode: 0o600 });
+    return;
+  }
+
+  // A symlinked config.json (dotfiles managers) is followed: its target is replaced, the link stays.
+  const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  await removeTempFiles([CONFIG_DIR, dirname(target)], isRunning);
+
+  // Replacing a hard-linked file would leave its other names with the old token, so it is rewritten in place.
+  if (current?.isFile() && current.nlink > 1) {
+    await chmod(target, 0o600);
+    await overwrite(target, content);
+    return;
+  }
+
   // `mode` only applies to a file that is created, so replace the file instead of
   // overwriting it: the token is never written into an existing, looser file, and
   // there is no later chmod that could fail after the content is saved.
-  // A symlinked config.json (dotfiles managers) is followed: its target is replaced, the link stays.
-  const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
-  const content = JSON.stringify(config, null, 2) + '\n';
-  // Replacing a hard-linked file would leave its other names with the old content, so it is rewritten in place,
-  // tightened first. shortcut: not atomic there; a crash mid-write truncates it and `danube login` rewrites it.
-  if (((await stat(target).catch(() => null))?.nlink ?? 1) > 1) {
-    await chmod(target, 0o600);
-    await writeFile(target, content);
-    return;
-  }
   const tmp = join(dirname(target), `.config.json.${process.pid}.${randomUUID()}.tmp`);
   try {
     await writeFile(tmp, content, { mode: 0o600, flag: 'wx' });
@@ -89,18 +103,58 @@ export async function writeConfig(config: DanubeConfig): Promise<void> {
   }
 }
 
+/**
+ * Removes the stored token. Nothing to remove (no file, a link that leads nowhere, not a file) is a success;
+ * a token that cannot be removed throws.
+ */
 export async function deleteConfig(): Promise<void> {
-  const info = await lstat(CONFIG_FILE).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT') return null;
-    throw error;
-  });
-  if (info === null) return;
-  // Removing a linked config.json would leave the token readable under its other name: empty it, keep the link.
-  if (info.isSymbolicLink() || info.nlink > 1) {
-    await writeFile(CONFIG_FILE, '{}\n');
-    return;
+  const target = await realpath(CONFIG_FILE).catch(() => CONFIG_FILE);
+  try {
+    await removeTempFiles([CONFIG_DIR, dirname(target)]);
+    const file = await stat(CONFIG_FILE);
+    if (!file.isFile()) return;
+    if (file.nlink === 1 && !(await lstat(CONFIG_FILE)).isSymbolicLink()) {
+      await rm(CONFIG_FILE);
+      return;
+    }
+    // Removing a linked config.json would leave the token readable under its other name: empty it, keep the link.
+    await chmod(target, 0o600).catch(() => {});
+    await overwrite(target, '{}\n');
+  } catch (error) {
+    const { code, message } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'ELOOP') return;
+    throw new Error(`Could not remove your token from ${target}, so it is still there: ${message}. Remove it by hand.`);
   }
-  await rm(CONFIG_FILE);
+}
+
+/** Rewrites a file without truncating it first: a write that fails keeps the old content. */
+async function overwrite(path: string, content: string): Promise<void> {
+  const handle = await open(path, 'r+');
+  try {
+    await handle.writeFile(content);
+    await handle.truncate(Buffer.byteLength(content));
+  } finally {
+    await handle.close();
+  }
+}
+
+/** A save that was killed leaves its temporary file, token and all. */
+async function removeTempFiles(dirs: string[], keep: (pid: number) => boolean = () => false): Promise<void> {
+  for (const dir of new Set(dirs)) {
+    for (const name of await readdir(dir).catch(() => [])) {
+      const pid = TEMP_FILE.exec(name)?.[1];
+      if (pid !== undefined && !keep(Number(pid))) await rm(join(dir, name), { force: true });
+    }
+  }
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM';
+  }
 }
 
 export function getToken(config: DanubeConfig | null): string | null {

@@ -270,13 +270,24 @@ the exit code, or on `findings[].severity`, never on `success`.
 |---|---|
 | `danube auth` | Authenticate via browser (like `gh auth login`) |
 | `danube login` | Authenticate with an API token |
-| `danube logout` | Remove stored credentials |
+| `danube logout` | Remove stored credentials ([linked config files](#the-config-file)) |
 | `danube whoami` | Show authenticated user and teams |
 | `danube operations inspect <id>` | Show the state of a long-running operation |
 | `danube operations wait <id>` | Block until an operation is terminal (`--timeout 30m`) |
 | `danube upgrade` | Update the CLI (`--check` to see what would happen) |
 | `danube config get` | Show CLI settings |
 | `danube config set auto-update <true\|false>` | Toggle automatic same-major updates |
+
+#### The config file
+
+`danube login` stores the token in `~/.danube/config.json`, readable by you only. It may be a symlink or a hard link
+(dotfiles managers), and the CLI keeps it one:
+
+- `danube logout` deletes an ordinary file. A linked one is kept and emptied, so the token does not stay readable
+  under its other name. If the token cannot be removed (a read-only target), the command says where it is and fails.
+- A save replaces the file in one step, except for a hard link, which has to be rewritten in place. A crash, or two
+  saves at the same moment, can leave such a file unreadable; `danube login` writes it again. Hard-link snapshots of
+  it (`cp -al`) change with it.
 
 #### Staying up to date
 
