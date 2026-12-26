@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The help of every `logs` command now says how far `--since` reaches (10 days) and how many entries `--limit` takes (500). Both were already refused by the API.
+
 ## 1.12.0
 
 Includes what was prepared as 1.11.4, which was never tagged or published.
