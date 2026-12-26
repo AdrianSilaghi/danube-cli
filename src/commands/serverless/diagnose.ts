@@ -69,7 +69,7 @@ interface Report {
 export const diagnoseCommand = new Command('diagnose')
   .description('Aggregate status, revisions, events and logs into one diagnosis')
   .argument('<name-or-id>', 'Container name or ID')
-  .option('--since <duration>', 'Log/event window, e.g. 1h', '1h')
+  .option('--since <duration>', 'Log/event window, e.g. 1h (at most 10d)', '1h')
   .action(async (nameOrId: string, opts: { since: string }) => {
     const api = await ApiClient.create();
     const container = await resolveContainer(api, nameOrId);
