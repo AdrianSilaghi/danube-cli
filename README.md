@@ -827,7 +827,8 @@ Diagnostics notes:
 - Revision conditions are tri-state: `Unknown` means the rollout is still in
   progress, not that it failed.
 - Always pass `--since` to `logs`; without it the query covers only the last
-  30 minutes.
+  30 minutes. `--since` reaches back at most 10 days, and `--limit` takes at
+  most 500 entries; page on with `--cursor`.
 
 ### Environment variables and secrets
 

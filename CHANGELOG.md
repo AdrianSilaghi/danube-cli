@@ -14,3 +14,4 @@ Includes what was prepared as 1.11.4, which was never tagged or published.
 - `danube logout` no longer leaves the token readable under the other name of a hard-linked `config.json`, and `project select` no longer writes a token back after a logout during its prompt.
 - The CLI creates `~/.danube` with mode 0700. An existing folder keeps its mode.
 - `danube registry repos rm` and `rm-tag` no longer claim that nothing was removed when a delete is refused.
+- The help of `logs` now says how far `--since` reaches (10 days) and how many entries `--limit` takes (500), and `diagnose` says how far back it can read logs. The API already refused more.
