@@ -85,7 +85,12 @@ const logsCommand = new Command('logs')
 
     const cursor = res.meta?.next_cursor;
     if (typeof cursor === 'string' && cursor !== '') {
-      console.log(chalk.dim(`\nMore entries available — resume with --cursor ${cursor}`));
+      // A cursor belongs to the query it came from: without --since the API reads only the last 30 minutes.
+      const flags = ['since', 'level', 'limit', 'container']
+        .filter((name) => opts[name])
+        .map((name) => `--${name} ${opts[name]} `)
+        .join('');
+      console.log(chalk.dim(`\nMore entries available — resume with ${flags}--cursor ${cursor}`));
     }
   });
 

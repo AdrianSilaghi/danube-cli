@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.12.1
+
+### Fixed
+
+- The "resume with --cursor" hint of `logs` now repeats `--since` and the filters you gave. A cursor on its own only reaches the last 30 minutes.
+
 ## 1.12.0
 
 Includes what was prepared as 1.11.4, which was never tagged or published.

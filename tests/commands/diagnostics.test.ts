@@ -177,6 +177,17 @@ describe('platform diagnostics commands', () => {
       expect(since).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     });
 
+    it('prints a resume hint that repeats the window the cursor belongs to', async () => {
+      mockGet.mockResolvedValueOnce(listResponse).mockResolvedValueOnce({
+        ...envelope({ available: true, entries: [{ timestamp: '2026-01-02T03:04:05Z', level: 'info', message: 'x' }] }),
+        meta: { next_cursor: '123' },
+      });
+
+      await createLogsCommand(TARGET).parseAsync(['my-cache', '--since', '2h'], { from: 'user' });
+
+      expect(output()).toContain('resume with --since 2h --cursor 123');
+    });
+
     /** Log text is whatever the workload printed — it must not drive the terminal. */
     it('strips terminal escapes from log lines', async () => {
       const ESC = '\u001b';
