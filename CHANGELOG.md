@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- The "resume with --cursor" hint of `logs` now repeats `--since`. A cursor on its own only reaches the last 30 minutes.
+- The "resume with --cursor" hint of `logs` now repeats `--since` and the filters you gave. A cursor on its own only reaches the last 30 minutes.
 
 ## 1.12.0
 
