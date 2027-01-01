@@ -1,14 +1,16 @@
 import { Command } from 'commander';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { input } from '@inquirer/prompts';
 import chalk from 'chalk';
 import { writeConfig, getApiBase } from '../lib/config.js';
-import { ApiError } from '../lib/errors.js';
-import { sleep } from '../lib/sleep.js';
+import { ApiError, UsageError } from '../lib/errors.js';
+import { canPrompt } from '../lib/interactive.js';
+import { getCurrentVersion } from '../lib/version.js';
 import type { User } from '../types/api.js';
 
-const AUTH_TIMEOUT = 120_000; // 2 minutes
-const POLL_INTERVAL = 2_000; // 2 seconds
+/** The shape of the code the browser shows. */
+const CODE_PATTERN = /^[A-Za-z0-9]{20}$/;
 
 function openBrowser(url: string): void {
   const [cmd, args] =
@@ -23,52 +25,61 @@ function openBrowser(url: string): void {
   child.unref();
 }
 
+/** Trade the code shown in the browser, plus this run's verifier, for an API token. */
+async function exchangeCode(consoleBase: string, code: string, verifier: string): Promise<string> {
+  const res = await fetch(`${consoleBase}/cli/token`, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+      'User-Agent': `DanubeCLI/${getCurrentVersion()}`,
+    },
+    body: JSON.stringify({ code, verifier }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
+
+  if (!res.ok || !data.token) {
+    console.error(chalk.red(data.message ?? `Sign-in failed with status ${res.status}. Run \`danube auth\` again.`));
+    process.exit(1);
+  }
+
+  return data.token;
+}
+
 export const authCommand = new Command('auth')
   .description('Authenticate with DanubeData via browser')
   .action(async () => {
+    // Checked before the browser opens: there would be nowhere to paste the code.
+    if (!canPrompt()) {
+      throw new UsageError('`danube auth` needs a terminal to paste a code into. Use DANUBE_TOKEN or `danube login --token`.');
+    }
+
     const apiBase = getApiBase();
     const consoleBase = apiBase.replace('://', '://console.');
-    const state = randomUUID();
+    const verifier = randomBytes(32).toString('hex');
+    const challenge = createHash('sha256').update(verifier).digest('hex');
 
-    const authorizeUrl = `${consoleBase}/cli/authorize?state=${state}`;
+    // One query parameter only: on Windows `cmd /c start` would read `&` as a new command.
+    const authorizeUrl = `${consoleBase}/cli/authorize?challenge=${challenge}`;
 
     console.log(chalk.bold('Authenticating with DanubeData...\n'));
     console.log(`Opening browser to: ${chalk.cyan(authorizeUrl)}\n`);
-    console.log(chalk.dim('Waiting for authorization...'));
 
     openBrowser(authorizeUrl);
 
-    // Poll for the token
-    const startTime = Date.now();
-    let token: string | null = null;
+    // Anything else is asked again, and never sent: a pasted link, or the next line of a
+    // pasted script in a shell that hands its lines over one by one.
+    const code = (await input({
+      message: 'Paste the code from your browser:',
+      validate: (value) => CODE_PATTERN.test(value.trim()) || 'That is not the code. Paste the 20 characters shown in your browser.',
+      theme: { validationFailureMode: 'clear' },
+    })).trim();
 
-    while (Date.now() - startTime < AUTH_TIMEOUT) {
-      await sleep(POLL_INTERVAL);
-
-      try {
-        const res = await fetch(`${consoleBase}/cli/poll?state=${state}`, {
-          headers: { 'Accept': 'application/json' },
-        });
-
-        if (res.ok) {
-          const data = await res.json() as { token?: string };
-          if (data.token) {
-            token = data.token;
-            break;
-          }
-        }
-      } catch {
-        // Network error, keep polling
-      }
-    }
-
-    if (!token) {
-      console.error(chalk.red('Authentication timed out. Please try again.'));
-      process.exit(1);
-    }
-
-    // Validate the token
     try {
+      const token = await exchangeCode(consoleBase, code, verifier);
+
+      // Validate the token
       const res = await fetch(`${apiBase}/api/user`, {
         headers: {
           'Accept': 'application/json',
@@ -90,8 +101,9 @@ export const authCommand = new Command('auth')
       console.log(chalk.green(`\nAuthenticated as ${chalk.bold(user.name)} (${user.email})`));
     } catch (err) {
       if (err instanceof ApiError) throw err;
-      if ((err as NodeJS.ErrnoException).code === 'ECONNREFUSED') {
-        console.error(chalk.red('Failed to connect to DanubeData API.'));
+      // What fetch throws when no answer arrives at all.
+      if (err instanceof TypeError) {
+        console.error(chalk.red('Could not reach DanubeData. Run `danube auth` again.'));
         process.exit(1);
       }
       throw err;

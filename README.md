@@ -16,9 +16,11 @@ merge.
 ## Quick Start
 
 ```bash
-# Authenticate via browser
+# Authenticate via browser: run this on its own, then paste the code it asks for
 danube auth
+```
 
+```bash
 # List your VPS instances
 danube vps ls
 
@@ -38,7 +40,7 @@ danube pages deploy
 danube auth
 ```
 
-Opens your browser to log in and authorize the CLI automatically — no manual token copying.
+Opens your browser to log in and authorize the CLI. The browser then shows a one-time code: paste it into the terminal to finish. The code works once, for 5 minutes; do not share it. `danube auth` needs a terminal to paste into, so in scripts and CI use `DANUBE_TOKEN` or `danube login --token`.
 
 ### Token Auth
 

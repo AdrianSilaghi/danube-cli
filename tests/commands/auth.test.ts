@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { createHash } from 'node:crypto';
 
 const mockWriteConfig = vi.fn();
 vi.mock('../../src/lib/config.js', () => ({
@@ -6,8 +7,14 @@ vi.mock('../../src/lib/config.js', () => ({
   getApiBase: () => 'https://danubedata.ro',
 }));
 
-vi.mock('../../src/lib/sleep.js', () => ({
-  sleep: () => Promise.resolve(),
+const mockInput = vi.fn();
+vi.mock('@inquirer/prompts', () => ({
+  input: (...args: unknown[]) => mockInput(...args),
+}));
+
+const mockCanPrompt = vi.fn();
+vi.mock('../../src/lib/interactive.js', () => ({
+  canPrompt: () => mockCanPrompt(),
 }));
 
 const mockSpawn = vi.fn(() => ({
@@ -27,11 +34,29 @@ class ExitError extends Error {
   }
 }
 
+const reply = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: () => Promise.resolve(body),
+});
+
+const USER = { id: 1, name: 'Test User', email: 'test@example.com' };
+
 describe('auth command', () => {
   const originalFetch = globalThis.fetch;
   const originalExit = process.exit;
   let consoleLogSpy: ReturnType<typeof vi.spyOn>;
   let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+
+  /** The console's answer to the exchange, and the API's to the token check. */
+  const serve = (exchange: ReturnType<typeof reply>, user = reply(200, USER)) => {
+    fetchMock = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(url.endsWith('/cli/token') ? exchange : user));
+    globalThis.fetch = fetchMock as never;
+  };
+
+  const run = () => authCommand.parseAsync(['node', 'test']);
 
   beforeEach(() => {
     consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -40,6 +65,11 @@ describe('auth command', () => {
       throw new ExitError(code);
     }) as never;
     mockWriteConfig.mockReset();
+    mockSpawn.mockClear();
+    mockInput.mockClear();
+    mockCanPrompt.mockReturnValue(true);
+    mockInput.mockResolvedValue('  the-code  ');
+    serve(reply(200, { token: 'test-token' }));
   });
 
   afterEach(() => {
@@ -48,174 +78,101 @@ describe('auth command', () => {
     vi.restoreAllMocks();
   });
 
-  it('authenticates successfully via polling', async () => {
-    let pollCount = 0;
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        pollCount++;
-        if (pollCount < 2) {
-          return Promise.resolve({
-            ok: true,
-            status: 202,
-            json: () => Promise.resolve({ status: 'pending' }),
-          });
-        }
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'test-token' }),
-        });
-      }
-      // GET /api/user
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 1, name: 'Test User', email: 'test@example.com' }),
-      });
-    });
+  it('sends the pasted code with the verifier and saves the token', async () => {
+    await run();
 
-    await authCommand.parseAsync(['node', 'test']);
-
-    expect(mockWriteConfig).toHaveBeenCalledWith({
-      token: 'test-token',
-      apiBase: 'https://danubedata.ro',
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as { code: string; verifier: string };
+    expect(url).toBe('https://console.danubedata.ro/cli/token');
+    expect(init.method).toBe('POST');
+    expect(init.headers).toMatchObject({
+      'Accept': 'application/json',
+      'User-Agent': expect.stringMatching(/^DanubeCLI\//),
     });
+    expect(body.code).toBe('the-code');
+    expect(body.verifier).toMatch(/^[0-9a-f]{64}$/);
+    expect(mockWriteConfig).toHaveBeenCalledWith({ token: 'test-token', apiBase: 'https://danubedata.ro' });
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('Test User'));
   });
 
-  it('opens browser with correct console URL', async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'test-token' }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 1, name: 'Test', email: 'test@test.com' }),
-      });
-    });
+  it('puts the hash of the verifier in the link, and never the verifier', async () => {
+    await run();
 
-    await authCommand.parseAsync(['node', 'test']);
-
-    const openingCall = consoleLogSpy.mock.calls.find(
-      (call) => typeof call[0] === 'string' && call[0].includes('Opening browser'),
+    const { verifier } = JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string) as { verifier: string };
+    const challenge = createHash('sha256').update(verifier).digest('hex');
+    const link = `https://console.danubedata.ro/cli/authorize?challenge=${challenge}`;
+    expect(mockSpawn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.arrayContaining([link]),
+      expect.objectContaining({ stdio: 'ignore', detached: true }),
     );
-    expect(openingCall![0]).toContain('console.danubedata.ro/cli/authorize');
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining(link));
+    expect(consoleLogSpy.mock.calls.flat().join('\n')).not.toContain(verifier);
   });
 
-  it('polls console subdomain for token', async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'test-token' }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 1, name: 'Test', email: 'test@test.com' }),
-      });
-    });
+  it('prints the server message and saves nothing when the code is refused', async () => {
+    serve(reply(422, { message: 'That code is wrong or has expired. Run `danube auth` again.' }));
 
-    await authCommand.parseAsync(['node', 'test']);
+    await expect(run()).rejects.toEqual(new ExitError(1));
 
-    const pollCall = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.find(
-      (call: unknown[]) => (call[0] as string).includes('/cli/poll'),
-    );
-    expect(pollCall![0]).toContain('console.danubedata.ro/cli/poll');
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('wrong or has expired'));
+    expect(mockWriteConfig).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the status when the refusal is not JSON', async () => {
+    serve({ ok: false, status: 502, json: () => Promise.reject(new SyntaxError('<html>')) });
+
+    await expect(run()).rejects.toEqual(new ExitError(1));
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('status 502'));
+  });
+
+  it('asks again for anything that is not a code', async () => {
+    await run();
+
+    const { validate } = mockInput.mock.calls[0]![0] as { validate: (value: string) => boolean | string };
+    expect(validate('  Ab3dEf6hIj9kLm2nOp5q  ')).toBe(true);
+    for (const pasted of ['', 'danube whoami', 'https://console.danubedata.ro/cli/authorize?challenge=abc', 'Ab3dEf6hIj9kLm2nOp5']) {
+      expect(validate(pasted)).toContain('not the code');
+    }
+  });
+
+  it.each([
+    ['the exchange', '/cli/token'],
+    ['the token check', '/api/user'],
+  ])('says DanubeData cannot be reached when %s gets no answer', async (_name, path) => {
+    fetchMock = vi.fn().mockImplementation((url: string) =>
+      url.endsWith(path) ? Promise.reject(new TypeError('fetch failed')) : Promise.resolve(reply(200, { token: 'test-token' })));
+    globalThis.fetch = fetchMock as never;
+
+    await expect(run()).rejects.toEqual(new ExitError(1));
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Could not reach DanubeData'));
+    expect(mockWriteConfig).not.toHaveBeenCalled();
+  });
+
+  it('opens no browser without a terminal to paste into', async () => {
+    mockCanPrompt.mockReturnValue(false);
+
+    await expect(run()).rejects.toThrow('needs a terminal to paste a code into');
+
+    expect(mockSpawn).not.toHaveBeenCalled();
+    expect(mockInput).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('exits with error on invalid token from server', async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'bad-token' }),
-        });
-      }
-      // API returns 401
-      return Promise.resolve({
-        ok: false,
-        status: 401,
-        json: () => Promise.resolve({ message: 'Unauthenticated' }),
-      });
-    });
+    serve(reply(200, { token: 'bad-token' }), reply(401, { message: 'Unauthenticated' }));
 
-    const result = authCommand.parseAsync(['node', 'test']).catch((e: unknown) => e);
-    const error = await result;
+    await expect(run()).rejects.toBeInstanceOf(ExitError);
 
-    expect(error).toBeInstanceOf(ExitError);
-    expect(process.exit).toHaveBeenCalledWith(1);
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('invalid token'));
-  });
-
-  it('times out when poll never returns token', async () => {
-    // Mock Date.now to simulate timeout
-    const realDateNow = Date.now;
-    let callCount = 0;
-    vi.spyOn(Date, 'now').mockImplementation(() => {
-      callCount++;
-      // First call is startTime, subsequent calls simulate time passing
-      if (callCount <= 1) return 0;
-      return 200_000; // Past AUTH_TIMEOUT
-    });
-
-    globalThis.fetch = vi.fn().mockImplementation(() => {
-      return Promise.resolve({
-        ok: true,
-        status: 202,
-        json: () => Promise.resolve({ status: 'pending' }),
-      });
-    });
-
-    const result = authCommand.parseAsync(['node', 'test']).catch((e: unknown) => e);
-    const error = await result;
-
-    expect(error).toBeInstanceOf(ExitError);
-    expect(process.exit).toHaveBeenCalledWith(1);
-    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('timed out'));
-
-    Date.now = realDateNow;
-  });
-
-  it('opens the browser via spawn with an args array', async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'test-token' }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 1, name: 'Test User', email: 'test@example.com' }),
-      });
-    });
-
-    await authCommand.parseAsync(['node', 'test']);
-
-    expect(mockSpawn).toHaveBeenCalledWith(
-      process.platform === 'darwin' ? 'open' : expect.any(String),
-      expect.arrayContaining([expect.stringContaining('/cli/authorize?state=')]),
-      expect.objectContaining({ stdio: 'ignore', detached: true }),
-    );
+    expect(mockWriteConfig).not.toHaveBeenCalled();
   });
 
   it('registers a no-op error handler on the spawned browser process', async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/cli/poll')) {
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ token: 'test-token' }),
-        });
-      }
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: 1, name: 'Test User', email: 'test@example.com' }),
-      });
-    });
-
-    await authCommand.parseAsync(['node', 'test']);
+    await run();
 
     const child = mockSpawn.mock.results[mockSpawn.mock.results.length - 1]!.value as {
       on: ReturnType<typeof vi.fn>;
