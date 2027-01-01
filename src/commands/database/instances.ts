@@ -5,9 +5,10 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
+import { deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
 import type { DatabaseInstance, DatabaseProvider, DatabasePlanInfo, PlansResponse } from '../../types/api.js';
 
 const DATABASE_DATACENTERS = ['fsn1', 'nbg1', 'hel1'];
@@ -38,7 +39,7 @@ export const lsCommand = new Command('ls')
       `${(d.memory_size_mb / 1024).toFixed(2)} GB`,
       `${d.storage_size_gb} GB`,
       d.endpoint ?? '-',
-      `\u20AC${d.monthly_cost ?? d.monthly_cost_dollars}/mo`,
+      `${formatMonthlyCost(d)}/mo`,
       formatDate(d.created_at),
     ]);
 
@@ -60,9 +61,10 @@ export const createCommand = new Command('create')
   .option('--database-name <name>', 'Initial database name (optional)')
   .option('--datacenter <dc>', 'Datacenter region', 'fsn1')
   .option('--profile <profile>', 'Resource profile slug (run interactively to list available plans)')
+  .option('--delete-protection', 'Refuse deletion and restore until turned off')
   .action(async (opts: {
     name?: string; provider?: string; version?: string; databaseName?: string;
-    datacenter: string; profile?: string;
+    datacenter: string; profile?: string; deleteProtection?: boolean;
   }) => {
     // Validate a provider passed via flag before we'd otherwise prompt for it.
     if (opts.provider && !DATABASE_PROVIDERS.includes(opts.provider as DatabaseProvider)) {
@@ -90,7 +92,7 @@ export const createCommand = new Command('create')
       return select({
         message: 'Resource profile:',
         choices: plansRes.plans.map((p) => ({
-          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — \u20AC${p.monthly_cost.toFixed(2)}/mo`,
+          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — ${formatMoney(p.monthly_cost.toFixed(2), p.currency)}/mo`,
           value: p.slug,
         })),
       });
@@ -109,15 +111,12 @@ export const createCommand = new Command('create')
     };
     if (opts.version) body.version = opts.version;
     if (opts.databaseName) body.database_name = opts.databaseName;
+    if (opts.deleteProtection) body.delete_protection = true;
 
     const spinner = isJsonMode() ? null : ora('Creating database instance...').start();
     const res = await api.post<{ message: string; instance: DatabaseInstance }>('/api/v1/database', body);
 
-    if (isJsonMode()) {
-      jsonOutput(res.instance);
-      return;
-    }
-    spinner!.succeed(`Created database ${chalk.bold(res.instance.name)} (${res.instance.id})`);
+    reportCreated(res.instance, opts.deleteProtection, () => spinner!.succeed(`Created database ${chalk.bold(res.instance.name)} (${res.instance.id})`));
   });
 
 export const getCommand = new Command('get')
@@ -151,7 +150,8 @@ export const getCommand = new Command('get')
       ['Port', d.port !== null ? String(d.port) : '-'],
       ['Username', d.username ?? '-'],
       ['Connection', res.connection_info ?? '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? d.monthly_cost ?? d.monthly_cost_dollars}/mo`],
+      ['Cost', `${formatMonthlyCost({ ...d, monthly_cost: res.monthly_cost ?? d.monthly_cost })}/mo`],
+      ...deleteProtectionLines(d),
       ['Created', formatDate(d.created_at)],
       ['Deployed', d.deployed_at ? formatDate(d.deployed_at) : '-'],
     ];
@@ -161,7 +161,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update a database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('--name <name>', 'New name')
   .option('--profile <profile>', 'Resource profile: micro, small, medium, large')
   .option('--snapshots', 'Enable automated snapshots')
@@ -178,7 +178,7 @@ export const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating database instance...').start();
     const res = await api.put<{ message: string; instance: DatabaseInstance }>(`/api/v1/database/${instance.id}`, body);
 
@@ -192,12 +192,12 @@ export const updateCommand = new Command('update')
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete a database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of database ${instance.name}`,

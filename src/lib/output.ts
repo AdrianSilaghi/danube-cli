@@ -101,3 +101,22 @@ export function printDetails(lines: Array<[string, string]>): void {
     console.log(`${chalk.dim(label.padEnd(maxLabel))}  ${value}`);
   }
 }
+
+interface Priced {
+  monthly_cost?: number | string | null;
+  /** The old name of `monthly_cost` (it was always euros), which is all an older server sends. */
+  monthly_cost_dollars?: number | string | null;
+  currency?: string;
+}
+
+/** An amount with the currency of the answer it came in, euros when that names none. */
+export function formatMoney(amount: number | string, currency?: string): string {
+  return !currency || currency === 'EUR' ? `\u20AC${amount}` : `${currency} ${amount}`;
+}
+
+/** A resource's monthly price. */
+export function formatMonthlyCost(resource: Priced, unknown = '-'): string {
+  const amount = resource.monthly_cost ?? resource.monthly_cost_dollars ?? unknown;
+
+  return formatMoney(amount, resource.currency);
+}

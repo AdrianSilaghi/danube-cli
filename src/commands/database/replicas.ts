@@ -47,7 +47,7 @@ const lsCommand = new Command('ls')
 
 const addCommand = new Command('add')
   .description('Add one or more replicas to a database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('--count <n>', 'Number of replicas to add', '1')
   .action(async (nameOrId: string, opts: { count: string }) => {
     const count = parseInt(opts.count, 10);
@@ -57,7 +57,7 @@ const addCommand = new Command('add')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora(`Adding ${count} replica${count > 1 ? 's' : ''}...`).start();
     const res = await api.post<{ message: string; replicas: Array<Record<string, unknown>> }>(
       `/api/v1/database/${instance.id}/replicas`,
@@ -74,13 +74,13 @@ const addCommand = new Command('add')
 const rmCommand = new Command('rm')
   .alias('delete')
   .description('Remove a replica by index')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .argument('<index>', 'Replica index (1-based)')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, index: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `removal of replica #${index} from database ${instance.name}`,

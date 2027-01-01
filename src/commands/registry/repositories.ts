@@ -42,15 +42,18 @@ const REPOS_PATH = '/api/v1/registry/repositories';
 
 /**
  * Repositories are addressed by path (`tenant/api`) rather than a name field,
- * so the shared resolveResource helper does not fit. An id prefix also works,
- * matching how every other resource behaves.
+ * so the shared resolveResource helper does not fit. The end of a path and an id
+ * prefix also work, except for `exact` callers (those that delete): they take the
+ * id, the path, or the path without its project, so `web` never means
+ * `acme/staging/web`.
  */
-async function resolveRepository(api: ApiClient, pathOrId: string): Promise<RegistryRepository> {
+async function resolveRepository(api: ApiClient, pathOrId: string, exact = false): Promise<RegistryRepository> {
   const { items } = await fetchAllPages<RegistryRepository>(api, REPOS_PATH);
 
   const matches = items.filter(
     (r) =>
-      r.path === pathOrId || r.id === pathOrId || r.path.endsWith(`/${pathOrId}`) || r.id.startsWith(pathOrId),
+      r.path === pathOrId || r.id === pathOrId || r.path.slice(r.path.indexOf('/') + 1) === pathOrId ||
+      (!exact && (r.path.endsWith(`/${pathOrId}`) || r.id.startsWith(pathOrId))),
   );
 
   if (matches.length === 0) {
@@ -58,8 +61,8 @@ async function resolveRepository(api: ApiClient, pathOrId: string): Promise<Regi
   }
 
   if (matches.length > 1) {
-    const exact = matches.filter((r) => r.path === pathOrId || r.id === pathOrId);
-    if (exact.length === 1) return exact[0]!;
+    const whole = matches.filter((r) => r.path === pathOrId || r.id === pathOrId);
+    if (whole.length === 1) return whole[0]!;
 
     throw new Error(
       `Ambiguous match '${pathOrId}' — ${matches.length} repositories match:\n` +
@@ -210,7 +213,7 @@ const rmTagCommand = new Command('rm-tag')
   .option('--delete-in-use', DELETE_IN_USE_HELP)
   .action(async (pathOrId: string, tag: string, opts: Record<string, boolean>) => {
     const api = await ApiClient.create();
-    const repo = await resolveRepository(api, pathOrId);
+    const repo = await resolveRepository(api, pathOrId, true);
 
     const confirmed = await confirmDestruction(
       `${repo.path}:${tag}`,
@@ -243,7 +246,7 @@ const rmCommand = new Command('rm')
   .option('--delete-in-use', DELETE_IN_USE_HELP)
   .action(async (pathOrId: string, opts: Record<string, boolean>) => {
     const api = await ApiClient.create();
-    const repo = await resolveRepository(api, pathOrId);
+    const repo = await resolveRepository(api, pathOrId, true);
 
     const confirmed = await confirmDestruction(
       repo.path,

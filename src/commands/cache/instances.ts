@@ -5,7 +5,7 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import type { CacheInstance, CacheProvider, CachePlanInfo, PlansResponse } from '../../types/api.js';
@@ -37,7 +37,7 @@ export const lsCommand = new Command('ls')
       c.resource_profile ?? '-',
       `${(c.memory_size_mb / 1024).toFixed(2)} GB`,
       c.endpoint ?? '-',
-      `\u20AC${c.monthly_cost ?? c.monthly_cost_dollars}/mo`,
+      `${formatMonthlyCost(c)}/mo`,
       formatDate(c.created_at),
     ]);
 
@@ -87,7 +87,7 @@ export const createCommand = new Command('create')
       return select({
         message: 'Resource profile:',
         choices: plansRes.plans.map((p) => ({
-          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — \u20AC${p.monthly_cost.toFixed(2)}/mo`,
+          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — ${formatMoney(p.monthly_cost.toFixed(2), p.currency)}/mo`,
           value: p.slug,
         })),
       });
@@ -144,7 +144,7 @@ export const getCommand = new Command('get')
       ['Endpoint', c.endpoint ?? '-'],
       ['Port', c.port !== null ? String(c.port) : '-'],
       ['Connection', res.connection_info ?? '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? c.monthly_cost ?? c.monthly_cost_dollars}/mo`],
+      ['Cost', `${formatMonthlyCost({ ...c, monthly_cost: res.monthly_cost ?? c.monthly_cost })}/mo`],
       ['Created', formatDate(c.created_at)],
       ['Deployed', c.deployed_at ? formatDate(c.deployed_at) : '-'],
     ];
@@ -154,7 +154,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update a cache instance')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .option('--name <name>', 'New name')
   .option('--profile <profile>', 'Resource profile: micro, small, medium, large')
   .option('--snapshots', 'Enable automated snapshots')
@@ -171,7 +171,7 @@ export const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating cache instance...').start();
     const res = await api.put<{ message: string; instance: CacheInstance }>(`/api/v1/cache/${instance.id}`, body);
 
@@ -185,12 +185,12 @@ export const updateCommand = new Command('update')
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete a cache instance')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of cache ${instance.name}`,

@@ -5,9 +5,10 @@ import { input, select, confirm } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatBytes, formatDate, formatNumber, formatRelativeTime, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatBytes, formatDate, formatNumber, formatRelativeTime, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { canPrompt, promptOr, confirmDestruction } from '../../lib/interactive.js';
+import { createDeleteProtectionCommand, deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
 import type {
   StorageBucket,
   StorageMetrics,
@@ -87,7 +88,8 @@ const createCommand = new Command('create')
   .option('--region <region>', 'Region')
   .option('--versioning', 'Enable versioning')
   .option('--public', 'Enable public access')
-  .action(async (opts: { name?: string; region?: string; versioning?: boolean; public?: boolean }) => {
+  .option('--delete-protection', 'Refuse deletion of the bucket until turned off (objects can still be deleted)')
+  .action(async (opts: { name?: string; region?: string; versioning?: boolean; public?: boolean; deleteProtection?: boolean }) => {
     let versioning = opts.versioning;
     let isPublic = opts.public;
 
@@ -119,13 +121,10 @@ const createCommand = new Command('create')
       region,
       versioning_enabled: versioning ?? false,
       public_access: isPublic ?? false,
+      ...(opts.deleteProtection && { delete_protection: true }),
     });
 
-    if (isJsonMode()) {
-      jsonOutput(res.bucket);
-      return;
-    }
-    spinner!.succeed(`Created bucket ${chalk.bold(res.bucket.name)}`);
+    reportCreated(res.bucket, opts.deleteProtection, () => spinner!.succeed(`Created bucket ${chalk.bold(res.bucket.name)}`));
   });
 
 const getCommand = new Command('get')
@@ -156,7 +155,9 @@ const getCommand = new Command('get')
       ['Size', formatBytes(b.size_bytes ?? 0)],
       ['Objects', String(b.object_count ?? 0)],
       ['Size Limit', b.size_limit_bytes ? formatBytes(b.size_limit_bytes) : 'none'],
-      ['Cost', `\u20AC${b.monthly_cost ?? b.monthly_cost_dollars ?? '0.00'}/mo`],
+      ['Cost', `${formatMonthlyCost(b, '0.00')}/mo`],
+      ...deleteProtectionLines(b),
+      ...(b.delete_protection_error ? [['Protection Error', chalk.red(b.delete_protection_error)] as [string, string]] : []),
       ['Created', formatDate(b.created_at)],
     ];
 
@@ -165,7 +166,7 @@ const getCommand = new Command('get')
 
 const updateCommand = new Command('update')
   .description('Update bucket settings')
-  .argument('<name-or-id>', 'Bucket name or ID')
+  .argument('<name-or-id>', 'Exact bucket name or ID')
   .option('--display-name <name>', 'Set display name')
   .option('--versioning', 'Enable versioning')
   .option('--no-versioning', 'Disable versioning')
@@ -193,7 +194,7 @@ const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId);
+    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating bucket...').start();
 
     const res = await api.put<{ message: string; bucket: StorageBucket }>(`/api/v1/storage/buckets/${bucket.id}`, body);
@@ -208,12 +209,12 @@ const updateCommand = new Command('update')
 const deleteCommand = new Command('rm')
   .alias('delete')
   .description('Delete a bucket')
-  .argument('<name-or-id>', 'Bucket name or ID')
+  .argument('<name-or-id>', 'Exact bucket name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId);
+    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of bucket ${bucket.name}`,
@@ -289,7 +290,7 @@ const metricsShowCommand = new Command('show')
       lines.push(['Ingress  (24h)', m.ingress_human_24h ?? formatBytes(m.ingress_bytes_24h)]);
     }
     lines.push(
-      ['Monthly Cost', `\u20AC${m.monthly_cost ?? m.monthly_cost_dollars ?? '0.00'}`],
+      ['Monthly Cost', formatMonthlyCost(m, '0.00')],
       ['Last Synced', `${formatRelativeTime(m.last_sync_at ?? (m as { last_synced_at?: string | null }).last_synced_at ?? null)}    ${freshnessBadge(m.freshness)}`],
     );
 
@@ -511,4 +512,10 @@ export const bucketsCommand = new Command('buckets')
   .addCommand(getCommand)
   .addCommand(updateCommand)
   .addCommand(deleteCommand)
+  .addCommand(createDeleteProtectionCommand({
+    noun: 'Bucket',
+    kind: 'bucket',
+    listPath: '/api/v1/storage/buckets',
+    description: 'Turn delete protection on or off (the bucket, not the objects in it)',
+  }))
   .addCommand(metricsCommand);

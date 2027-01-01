@@ -10,10 +10,10 @@ import type { CacheConnectionInfo, CacheMetricsResponse, CacheInstance } from '.
 
 export const startCommand = new Command('start')
   .description('Start a stopped cache instance')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Starting cache...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/cache/${instance.id}/start`);
 
@@ -26,10 +26,10 @@ export const startCommand = new Command('start')
 
 export const stopCommand = new Command('stop')
   .description('Stop a running cache instance')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Stopping cache...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/cache/${instance.id}/stop`);
 
@@ -111,10 +111,10 @@ export const dnsCommand = new Command('dns')
 dnsCommand
   .command('enable')
   .description('Enable public DNS')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Enabling DNS...').start();
     const res = await api.post<{ message: string }>(`/api/v1/cache/${instance.id}/dns`);
 
@@ -128,10 +128,10 @@ dnsCommand
 dnsCommand
   .command('disable')
   .description('Disable public DNS')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Disabling DNS...').start();
     const res = await api.delete<{ message: string }>(`/api/v1/cache/${instance.id}/dns`);
 

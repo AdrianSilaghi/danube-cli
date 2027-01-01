@@ -52,7 +52,7 @@ const lsCommand = new Command('ls')
 
 const createCommand = new Command('create')
   .description('Create a cache snapshot')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .option('--name <name>', 'Snapshot name')
   .option('--description <text>', 'Optional description')
   .action(async (nameOrId: string, opts: { name?: string; description?: string }) => {
@@ -62,7 +62,7 @@ const createCommand = new Command('create')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
 
     const body: Record<string, unknown> = {
       cache_instance_id: instance.id,

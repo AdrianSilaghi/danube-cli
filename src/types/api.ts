@@ -202,6 +202,12 @@ export interface StorageBucket {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
+  /** Set when the storage gateway did not accept the last delete protection change. */
+  delete_protection_error?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -307,6 +313,8 @@ export interface StorageMetrics {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
   freshness?: 'fresh' | 'lagging' | 'stale' | 'never';
   last_sync_at: string | null;
   metrics_precomputed_at?: string | null;
@@ -387,6 +395,10 @@ export interface VpsInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -458,6 +470,8 @@ export interface VpsPlanInfo {
   memory_gb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -483,6 +497,8 @@ export interface CacheInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -532,6 +548,8 @@ export interface CachePlanInfo {
   memory_mb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -561,6 +579,10 @@ export interface DatabaseInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -638,6 +660,8 @@ export interface DatabasePlanInfo {
   memory_mb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -888,6 +912,8 @@ export interface ServerlessShowResponse {
   metrics: Record<string, unknown>;
   url: string | null;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 export interface ServerlessCreateResponse {
@@ -909,6 +935,8 @@ export interface ServerlessUsageResponse {
     total_compute_seconds: number;
     total_cost_cents: number;
     total_cost_dollars: number;
+    /** Not sent yet; euros when absent. */
+    currency?: string;
   };
 }
 
@@ -1192,4 +1220,6 @@ export interface VpsVolume {
   /** Not in the listing of one instance's volumes. */
   vps_instance?: { id: string; name: string };
   created_at: string | null;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }

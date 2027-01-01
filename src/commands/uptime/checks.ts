@@ -184,7 +184,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update an uptime check')
-  .argument('<name-or-id>', 'Check name or ID')
+  .argument('<name-or-id>', 'Exact check name or ID')
   .option('--name <name>', 'New name')
   .option('--url <url>', 'New target URL')
   .option('--method <method>', 'GET or HEAD')
@@ -218,7 +218,7 @@ export const updateCommand = new Command('update')
     // `enabled` is deliberately not settable here — pausing has a side effect
     // (it closes any open incident), so it gets its own verb.
     const api = await ApiClient.create();
-    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId);
+    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating uptime check...').start();
     const res = await api.put<UptimeCheckResponse>(`${BASE}/${check.id}`, body);
 
@@ -232,12 +232,12 @@ export const updateCommand = new Command('update')
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete an uptime check')
-  .argument('<name-or-id>', 'Check name or ID')
+  .argument('<name-or-id>', 'Exact check name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId);
+    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of uptime check ${check.name}`,

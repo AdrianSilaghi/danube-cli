@@ -15,7 +15,7 @@ import { readEnvironmentFlags } from '../../lib/env-input.js';
 
 export const updateCommand = new Command('update')
   .description('Update a serverless container')
-  .argument('<name-or-id>', 'Container name or ID')
+  .argument('<name-or-id>', 'Exact container name or ID')
   .option('--image <image>', 'Docker image')
   .option('--tag <tag>', 'Image tag')
   .option('--resource-profile <profile>', 'Resource profile (canonical)')
@@ -43,7 +43,7 @@ export const updateCommand = new Command('update')
     const envPairs = requested.env;
 
     const api = await ApiClient.create();
-    const listed = await resolveContainer(api, nameOrId);
+    const listed = await resolveContainer(api, nameOrId, true);
     // Refuses, before any write, a platform that would drop the secrets without saying so.
     const container = Object.keys(requested.secrets).length > 0 ? await ensureSecretSupport(api, listed) : listed;
     // A key set as a secret that is plain now (or the reverse) is moved in the same write.

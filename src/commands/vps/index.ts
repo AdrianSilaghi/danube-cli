@@ -4,6 +4,7 @@ import { startCommand, stopCommand, rebootCommand, reinstallCommand, statusComma
 import { createDiagnoseCommand, createEventsCommand } from '../../lib/diagnostics/commands.js';
 import { imagesCommand } from './images.js';
 import { snapshotsCommand } from './snapshots.js';
+import { createDeleteProtectionCommand } from '../../lib/delete-protection.js';
 
 
 const diagnosticsTarget = { noun: 'VPS instance', kind: 'vps', listPath: '/api/v1/vps', resourcePath: (id: string) => `/api/v1/vps/${id}` };
@@ -16,6 +17,12 @@ export const vpsCommand = new Command('vps')
   .addCommand(getCommand)
   .addCommand(updateCommand)
   .addCommand(deleteCommand)
+  .addCommand(createDeleteProtectionCommand({
+    noun: 'VPS',
+    kind: 'VPS',
+    listPath: '/api/v1/vps',
+    description: 'Turn delete protection on or off (blocks delete, reinstall and restore)',
+  }))
   .addCommand(startCommand)
   .addCommand(stopCommand)
   .addCommand(rebootCommand)

@@ -207,11 +207,11 @@ export const logsCommand = new Command('logs')
 
 export const cancelCommand = new Command('cancel')
   .description('Cancel an active run')
-  .argument('<name-or-id>', 'Container name or ID')
+  .argument('<name-or-id>', 'Exact container name or ID')
   .argument('<run-id>', 'Run ID')
   .action(async (nameOrId: string, runId: string) => {
     const api = await ApiClient.create();
-    const container = await resolveContainer(api, nameOrId);
+    const container = await resolveContainer(api, nameOrId, true);
 
     try {
       const res = await runsApiForRun(

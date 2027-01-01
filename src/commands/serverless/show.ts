@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { ApiClient } from '../../lib/api-client.js';
-import { statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { statusColor, formatDate, printDetails, formatMoney } from '../../lib/output.js';
 import { resolveContainer } from './resolve.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import type { ServerlessShowResponse } from '../../types/api.js';
@@ -38,7 +38,7 @@ export const showCommand = new Command('get')
       ['Port', String(c.port)],
       ['Profile', c.resource_profile],
       ['URL', res.url || '-'],
-      ['Monthly Cost', `\u20AC${res.monthly_cost.toFixed(2)}`],
+      ['Monthly Cost', formatMoney(res.monthly_cost.toFixed(2), res.currency)],
       ['Created', formatDate(c.created_at)],
     ];
 

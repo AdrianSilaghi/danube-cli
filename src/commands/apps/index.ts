@@ -5,7 +5,7 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import {
@@ -48,8 +48,8 @@ const diagnosticsTarget = {
   resourcePath: (id: string) => `/api/v1/apps/${id}`,
 };
 
-async function resolveApp(api: ApiClient, nameOrId: string): Promise<AppInstance> {
-  return resolveResource<AppInstance>(api, LIST_PATH, 'app', nameOrId);
+async function resolveApp(api: ApiClient, nameOrId: string, exact = false): Promise<AppInstance> {
+  return resolveResource<AppInstance>(api, LIST_PATH, 'app', nameOrId, { exact });
 }
 
 const catalogCommand = new Command('catalog')
@@ -107,7 +107,7 @@ const lsCommand = new Command('ls')
           statusColor(a.status),
           a.version ?? '-',
           a.url ?? '-',
-          `€${a.monthly_cost ?? a.monthly_cost_dollars ?? '-'}/mo`,
+          `${formatMonthlyCost(a)}/mo`,
           formatDate(a.created_at),
         ]),
       ),
@@ -217,7 +217,7 @@ const getCommand = new Command('get')
 
 const updateCommand = new Command('update')
   .description('Update an app instance')
-  .argument('<name-or-id>', 'App name or ID')
+  .argument('<name-or-id>', 'Exact app name or ID')
   .option('--profile <profile>', 'New resource profile slug')
   .action(async (nameOrId: string, opts: Record<string, string>) => {
     if (!opts.profile) {
@@ -227,7 +227,7 @@ const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveApp(api, nameOrId);
+    const instance = await resolveApp(api, nameOrId, true);
     const updated = await api.put<Record<string, unknown>>(`/api/v1/apps/${instance.id}`, {
       resource_profile: opts.profile,
     });
@@ -242,11 +242,11 @@ const updateCommand = new Command('update')
 
 const rmCommand = new Command('rm')
   .description('Delete an app instance')
-  .argument('<name-or-id>', 'App name or ID')
+  .argument('<name-or-id>', 'Exact app name or ID')
   .option('--force', 'Skip the confirmation prompt')
   .action(async (nameOrId: string, opts: Record<string, boolean>) => {
     const api = await ApiClient.create();
-    const instance = await resolveApp(api, nameOrId);
+    const instance = await resolveApp(api, nameOrId, true);
 
     const confirmed = await confirmDestruction(
       instance.name,
@@ -267,10 +267,10 @@ const rmCommand = new Command('rm')
 
 const restartCommand = new Command('restart')
   .description('Restart an app instance')
-  .argument('<name-or-id>', 'App name or ID')
+  .argument('<name-or-id>', 'Exact app name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveApp(api, nameOrId);
+    const instance = await resolveApp(api, nameOrId, true);
     const res = await api.post<Record<string, unknown>>(`/api/v1/apps/${instance.id}/restart`);
 
     if (isJsonMode()) {

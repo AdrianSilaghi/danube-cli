@@ -51,8 +51,8 @@ function assertOneOf(flag: string, value: string | undefined, allowed: readonly 
   }
 }
 
-async function resolveAlert(api: ApiClient, nameOrId: string): Promise<MetricAlert> {
-  return resolveResource<MetricAlert>(api, LIST_PATH, 'metric alert', nameOrId);
+async function resolveAlert(api: ApiClient, nameOrId: string, exact = false): Promise<MetricAlert> {
+  return resolveResource<MetricAlert>(api, LIST_PATH, 'metric alert', nameOrId, { exact });
 }
 
 const lsCommand = new Command('ls')
@@ -219,7 +219,7 @@ const getCommand = new Command('get')
 
 const updateCommand = new Command('update')
   .description('Update a metric alert')
-  .argument('<name-or-id>', 'Alert name or ID')
+  .argument('<name-or-id>', 'Exact alert name or ID')
   .option('--operator <op>', `Comparison: ${OPERATORS.join('|')}`)
   .option('--threshold <value>', 'Threshold value')
   .option('--duration <minutes>', 'Breach must persist this many minutes (1-60)')
@@ -250,7 +250,7 @@ const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const alert = await resolveAlert(api, nameOrId);
+    const alert = await resolveAlert(api, nameOrId, true);
     const updated = await api.put<Record<string, unknown>>(`${LIST_PATH}/${alert.id}`, body);
 
     if (isJsonMode()) {
@@ -263,10 +263,10 @@ const updateCommand = new Command('update')
 
 const toggleCommand = new Command('toggle')
   .description('Enable or disable a metric alert')
-  .argument('<name-or-id>', 'Alert name or ID')
+  .argument('<name-or-id>', 'Exact alert name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const alert = await resolveAlert(api, nameOrId);
+    const alert = await resolveAlert(api, nameOrId, true);
     const res = await api.patch<Record<string, unknown>>(`${LIST_PATH}/${alert.id}/toggle`);
 
     if (isJsonMode()) {
@@ -320,11 +320,11 @@ const historyCommand = new Command('history')
 
 const rmCommand = new Command('rm')
   .description('Delete a metric alert')
-  .argument('<name-or-id>', 'Alert name or ID')
+  .argument('<name-or-id>', 'Exact alert name or ID')
   .option('--force', 'Skip the confirmation prompt')
   .action(async (nameOrId: string, opts: Record<string, boolean>) => {
     const api = await ApiClient.create();
-    const alert = await resolveAlert(api, nameOrId);
+    const alert = await resolveAlert(api, nameOrId, true);
 
     const label = alert.name ?? alert.id;
     const confirmed = await confirmDestruction(label, `Delete metric alert '${label}'?`, opts.force);

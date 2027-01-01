@@ -6,6 +6,7 @@ import { createDiagnoseCommand, createLogsCommand, createEventsCommand } from '.
 import { snapshotsCommand } from './snapshots.js';
 import { caCertificateCommand } from './ca-certificate.js';
 import { tlsCommand } from './tls.js';
+import { createDeleteProtectionCommand } from '../../lib/delete-protection.js';
 
 
 const diagnosticsTarget = { noun: 'database instance', kind: 'database', listPath: '/api/v1/database', resourcePath: (id: string) => `/api/v1/database/${id}` };
@@ -17,6 +18,12 @@ export const databaseCommand = new Command('database')
   .addCommand(getCommand)
   .addCommand(updateCommand)
   .addCommand(rmCommand)
+  .addCommand(createDeleteProtectionCommand({
+    noun: 'Database instance',
+    kind: 'database',
+    listPath: '/api/v1/database',
+    description: 'Turn delete protection on or off (blocks delete and restore)',
+  }))
   .addCommand(startCommand)
   .addCommand(stopCommand)
   .addCommand(credentialsCommand)

@@ -9,10 +9,15 @@
 - `danube kubernetes` (`k8s`) lists, shows, creates and deletes clusters, and scales, adds and removes node pools (scaling down asks first). The kubeconfig is downloaded in the web console.
 - `danube volumes` lists, shows, creates, resizes and deletes the block volumes of your VPS instances.
 - `danube networks` (`private-networks`) lists, shows, creates and deletes private networks, and attaches and detaches VPS instances.
+- Delete protection for VPS, databases and buckets: `create --delete-protection`, and `delete-protection <name-or-id> on|off`. `get` shows it. On a server without the feature, `create` warns that it is not on and `delete-protection` changes nothing.
 
 ### Changed
 
 - Costs are read from `monthly_cost`, and from `monthly_cost_dollars` when a server does not send it.
+- Prices are printed in the `currency` of the answer, euros when it names none.
+- Every command that changes or destroys something (`update`, `start`, `stop`, `reboot`, `dns enable`, `rapids deploy`, `rm`, `vps reinstall` and the like) takes an exact name or full id: the beginning of an id no longer matches. Commands that only read still accept it.
+- `registry repos rm` and `rm-tag` no longer match just the end of a path: `rm web` does not delete `acme/staging/web`. Give the whole path, or the path without the project (`staging/web`).
+- A `--json` answer can carry `meta.warnings`, for example when `--delete-protection` could not be applied.
 
 ## 1.13.0
 
