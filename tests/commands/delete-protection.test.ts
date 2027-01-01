@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError } from '../../src/lib/errors.js';
+import { setJsonMode } from '../../src/lib/json-mode.js';
 
 const mockGet = vi.fn();
 const mockPost = vi.fn();
@@ -56,7 +57,10 @@ describe('delete protection', () => {
     mockPost.mockReset();
     mockPut.mockReset();
   });
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => {
+    setJsonMode(false);
+    vi.restoreAllMocks();
+  });
 
   describe.each(kinds)('$path', ({ path, url, key, create }) => {
     it('create --delete-protection sends it, and says nothing more when the server turned it on', async () => {
@@ -70,6 +74,18 @@ describe('delete protection', () => {
       mockPost.mockResolvedValue({ [key]: resource });
       await run(`${path} create`, [...create, '--delete-protection']);
       expect(warnings()).toContain('delete protection is NOT on');
+    });
+
+    it.each([
+      [resource, [expect.stringContaining('delete protection is NOT on')]],
+      [{ ...resource, delete_protection: true }, undefined],
+    ])('create --json puts the warning in meta.warnings (%#)', async (created, warned) => {
+      setJsonMode(true);
+      mockPost.mockResolvedValue({ [key]: created });
+      await run(`${path} create`, [...create, '--delete-protection']);
+      const envelope = JSON.parse(output());
+      expect(envelope.success).toBe(true);
+      expect(envelope.meta.warnings).toEqual(warned);
     });
 
     it('create without the flag sends no delete_protection', async () => {
@@ -93,9 +109,16 @@ describe('delete protection', () => {
     });
 
     it('delete-protection says so when the server does not have the endpoint', async () => {
-      mockGet.mockResolvedValue(page([resource]));
+      mockGet.mockResolvedValueOnce(page([resource])).mockResolvedValueOnce({ [key]: resource });
       mockPut.mockRejectedValue(new ApiError(404, 'The route could not be found.'));
       await expect(run(`${path} delete-protection`, ['one', 'on'])).rejects.toThrow('does not support delete protection yet');
+      expect(mockGet).toHaveBeenLastCalledWith(`${url}/abc-123`);
+    });
+
+    it('delete-protection does not blame the server for a resource that is gone', async () => {
+      mockGet.mockResolvedValueOnce(page([resource])).mockRejectedValueOnce(new ApiError(404, 'No query results.'));
+      mockPut.mockRejectedValue(new ApiError(404, 'No query results.'));
+      await expect(run(`${path} delete-protection`, ['one', 'on'])).rejects.toMatchObject({ statusCode: 404, message: 'No query results.' });
     });
 
     it('delete-protection passes a refusal through', async () => {

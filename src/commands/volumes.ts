@@ -4,7 +4,7 @@ import ora from 'ora';
 import { ApiClient } from '../lib/api-client.js';
 import { fetchAllPages } from '../lib/paginate.js';
 import { resolveResource } from '../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMoney } from '../lib/output.js';
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { confirmDestruction } from '../lib/interactive.js';
 import { positiveInteger } from '../lib/parse-integer.js';
@@ -27,7 +27,7 @@ async function resolveVolume(api: ApiClient, nameOrId: string, vps: string | und
 
 const volumePath = (volume: VpsVolume): string => `${VPS_BASE}/${volume.vps_instance_id}/volumes/${volume.id}`;
 
-const price = (volume: VpsVolume): string => `\u20AC${(volume.monthly_cost_cents / 100).toFixed(2)}/mo`;
+const price = (volume: VpsVolume): string => `${formatMoney((volume.monthly_cost_cents / 100).toFixed(2), volume.currency)}/mo`;
 
 const lsCommand = new Command('ls')
   .description('List block volumes')

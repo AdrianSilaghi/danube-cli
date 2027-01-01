@@ -74,13 +74,13 @@ const addCommand = new Command('add')
 const rmCommand = new Command('rm')
   .alias('delete')
   .description('Remove a replica by index')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .argument('<index>', 'Replica index (1-based)')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, index: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `removal of replica #${index} from database ${instance.name}`,

@@ -170,11 +170,11 @@ export const createCommand = new Command('create')
 
 export const rmCommand = new Command('rm')
   .description('Delete a schedule (runs it already produced are kept)')
-  .argument('<container>', 'Container name or ID')
+  .argument('<container>', 'Exact container name or ID')
   .argument('<schedule>', 'Schedule name or ID')
   .action(async (containerRef: string, scheduleRef: string) => {
     const api = await ApiClient.create();
-    const container = await resolveContainer(api, containerRef);
+    const container = await resolveContainer(api, containerRef, true);
     const schedule = await resolveSchedule(api, container.id, scheduleRef);
 
     await runsApi(() => api.delete<Envelope<null>>(schedulePath(container.id, schedule.id)));

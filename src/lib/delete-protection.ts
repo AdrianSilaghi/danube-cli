@@ -13,16 +13,20 @@ interface Protectable {
 }
 
 /**
- * For a create that asked for protection. A server without the feature drops the
- * field and creates the resource anyway, so only its answer says whether it is on.
- * A warning, not a failure: the resource exists, and a retry would create another.
+ * The output of a create that may have asked for protection. A server without the
+ * feature drops the field and creates the resource anyway, so only its answer says
+ * whether it is on. A warning, not a failure: the resource exists, and a retry
+ * would create another.
  */
-export function warnIfUnprotected(requested: boolean | undefined, resource: Protectable): void {
-  if (!requested || resource.delete_protection === true) return;
+export function reportCreated(resource: Protectable, requested: boolean | undefined, succeed: () => void): void {
+  const warnings = requested && resource.delete_protection !== true
+    ? [`delete protection is NOT on for ${resource.name}: this server does not support it yet.`]
+    : [];
 
-  console.error(chalk.yellow(
-    `Warning: delete protection is NOT on for ${resource.name}: this server does not support it yet.`,
-  ));
+  if (isJsonMode()) jsonOutput(resource, warnings);
+  else succeed();
+
+  for (const warning of warnings) console.error(chalk.yellow(`Warning: ${warning}`));
 }
 
 /** The `get` line, left out when the server does not say. */
@@ -53,9 +57,10 @@ export function createDeleteProtectionCommand(target: {
       try {
         await api.put(`${target.listPath}/${resource.id}/delete-protection`, { enabled });
       } catch (error) {
-        spinner?.fail(`Delete protection was not changed`);
-        // The resource was just listed, so a 404 here is the missing endpoint.
+        spinner?.fail('Delete protection was not changed');
         if (error instanceof ApiError && error.statusCode === 404) {
+          // Still there, so the endpoint is what is missing. One deleted since the listing throws here instead.
+          await api.get(`${target.listPath}/${resource.id}`);
           throw new Error('This server does not support delete protection yet: nothing was changed.');
         }
         throw error;

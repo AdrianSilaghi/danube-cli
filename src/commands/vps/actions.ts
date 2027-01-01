@@ -59,14 +59,14 @@ export const rebootCommand = new Command('reboot')
 
 export const reinstallCommand = new Command('reinstall')
   .description('Reinstall OS on a VPS instance (destroys all data)')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .option('--image <image>', 'OS image ID (e.g. ubuntu-24.04)')
   .option('--cloud-init <script>', 'Custom cloud-init script')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { image?: string; cloudInit?: string; force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
 
     const image = await promptOr('--image', opts.image, async () => {
       const groupsRes = await api.get<{ groups: VpsImageGroup[] }>('/api/v1/vps/images/grouped');

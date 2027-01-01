@@ -51,8 +51,8 @@ function assertOneOf(flag: string, value: string | undefined, allowed: readonly 
   }
 }
 
-async function resolveAlert(api: ApiClient, nameOrId: string): Promise<MetricAlert> {
-  return resolveResource<MetricAlert>(api, LIST_PATH, 'metric alert', nameOrId);
+async function resolveAlert(api: ApiClient, nameOrId: string, exact = false): Promise<MetricAlert> {
+  return resolveResource<MetricAlert>(api, LIST_PATH, 'metric alert', nameOrId, { exact });
 }
 
 const lsCommand = new Command('ls')
@@ -320,11 +320,11 @@ const historyCommand = new Command('history')
 
 const rmCommand = new Command('rm')
   .description('Delete a metric alert')
-  .argument('<name-or-id>', 'Alert name or ID')
+  .argument('<name-or-id>', 'Exact alert name or ID')
   .option('--force', 'Skip the confirmation prompt')
   .action(async (nameOrId: string, opts: Record<string, boolean>) => {
     const api = await ApiClient.create();
-    const alert = await resolveAlert(api, nameOrId);
+    const alert = await resolveAlert(api, nameOrId, true);
 
     const label = alert.name ?? alert.id;
     const confirmed = await confirmDestruction(label, `Delete metric alert '${label}'?`, opts.force);

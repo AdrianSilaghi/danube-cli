@@ -67,6 +67,9 @@ missing required flags fail with `missing_required_flag` (exit 2) and destructiv
 `--force`/`--yes` or fail with `confirmation_required` (exit 5). List commands return the complete
 collection (all pages).
 
+Commands that destroy (`rm`, `vps reinstall`, `registry repos rm-tag`) take an exact name or the
+full id, never the beginning of an id.
+
 **Every `--json` invocation emits one envelope, on stdout, success or failure:**
 
 ```json
@@ -74,7 +77,8 @@ collection (all pages).
 {"success": false, "data": null, "error": {"code": "not_found", "message": "..."}, "meta": {}}
 ```
 
-Check `success`; read `data`. Lists carry `meta.count`. Errors are in the envelope on **stdout**
+Check `success`; read `data`. Lists carry `meta.count`. Something that succeeded with a catch says so in
+`meta.warnings` (a list of strings). Errors are in the envelope on **stdout**
 rather than as bare JSON on stderr, so a caller capturing only stdout no longer gets an empty
 string on failure and has to infer the reason from the exit code.
 

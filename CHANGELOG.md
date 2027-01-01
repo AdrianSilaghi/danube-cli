@@ -14,6 +14,9 @@
 ### Changed
 
 - Costs are read from `monthly_cost`, and from `monthly_cost_dollars` when a server does not send it.
+- Prices are printed in the `currency` of the answer, euros when it names none.
+- `rm`, `vps reinstall` and `registry repos rm-tag` take an exact name or full id: the beginning of an id no longer matches.
+- A `--json` answer can carry `meta.warnings`, for example when `--delete-protection` could not be applied.
 
 ## 1.13.0
 

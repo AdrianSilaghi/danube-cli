@@ -109,9 +109,14 @@ interface Priced {
   currency?: string;
 }
 
-/** A resource's monthly price with its currency, euros when the server does not name one. */
+/** An amount with the currency of the answer it came in, euros when that names none. */
+export function formatMoney(amount: number | string, currency?: string): string {
+  return !currency || currency === 'EUR' ? `\u20AC${amount}` : `${currency} ${amount}`;
+}
+
+/** A resource's monthly price. */
 export function formatMonthlyCost(resource: Priced, unknown = '-'): string {
   const amount = resource.monthly_cost ?? resource.monthly_cost_dollars ?? unknown;
 
-  return !resource.currency || resource.currency === 'EUR' ? `\u20AC${amount}` : `${resource.currency} ${amount}`;
+  return formatMoney(amount, resource.currency);
 }

@@ -232,12 +232,12 @@ export const updateCommand = new Command('update')
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete an uptime check')
-  .argument('<name-or-id>', 'Check name or ID')
+  .argument('<name-or-id>', 'Exact check name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId);
+    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of uptime check ${check.name}`,

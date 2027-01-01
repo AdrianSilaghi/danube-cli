@@ -8,7 +8,7 @@ import { resolveResource } from '../../lib/resolve.js';
 import { formatTable, statusColor, formatBytes, formatDate, formatNumber, formatRelativeTime, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { canPrompt, promptOr, confirmDestruction } from '../../lib/interactive.js';
-import { createDeleteProtectionCommand, deleteProtectionLines, warnIfUnprotected } from '../../lib/delete-protection.js';
+import { createDeleteProtectionCommand, deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
 import type {
   StorageBucket,
   StorageMetrics,
@@ -124,12 +124,7 @@ const createCommand = new Command('create')
       ...(opts.deleteProtection && { delete_protection: true }),
     });
 
-    if (isJsonMode()) {
-      jsonOutput(res.bucket);
-    } else {
-      spinner!.succeed(`Created bucket ${chalk.bold(res.bucket.name)}`);
-    }
-    warnIfUnprotected(opts.deleteProtection, res.bucket);
+    reportCreated(res.bucket, opts.deleteProtection, () => spinner!.succeed(`Created bucket ${chalk.bold(res.bucket.name)}`));
   });
 
 const getCommand = new Command('get')
@@ -214,12 +209,12 @@ const updateCommand = new Command('update')
 const deleteCommand = new Command('rm')
   .alias('delete')
   .description('Delete a bucket')
-  .argument('<name-or-id>', 'Bucket name or ID')
+  .argument('<name-or-id>', 'Exact bucket name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId);
+    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of bucket ${bucket.name}`,

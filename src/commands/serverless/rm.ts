@@ -10,12 +10,12 @@ import type { MessageResponse } from '../../types/api.js';
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete a serverless container')
-  .argument('<name-or-id>', 'Container name or ID')
+  .argument('<name-or-id>', 'Exact container name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const container = await resolveContainer(api, nameOrId);
+    const container = await resolveContainer(api, nameOrId, true);
 
     const proceed = await confirmDestruction(
       `deletion of container ${container.name}`,

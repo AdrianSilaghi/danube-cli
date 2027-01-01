@@ -5,10 +5,10 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
-import { deleteProtectionLines, warnIfUnprotected } from '../../lib/delete-protection.js';
+import { deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
 import type { DatabaseInstance, DatabaseProvider, DatabasePlanInfo, PlansResponse } from '../../types/api.js';
 
 const DATABASE_DATACENTERS = ['fsn1', 'nbg1', 'hel1'];
@@ -92,7 +92,7 @@ export const createCommand = new Command('create')
       return select({
         message: 'Resource profile:',
         choices: plansRes.plans.map((p) => ({
-          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — \u20AC${p.monthly_cost.toFixed(2)}/mo`,
+          name: `${p.display_name} — ${(p.memory_mb / 1024).toFixed(2)} GB RAM, ${p.cpu_cores} vCPU — ${formatMoney(p.monthly_cost.toFixed(2), p.currency)}/mo`,
           value: p.slug,
         })),
       });
@@ -116,12 +116,7 @@ export const createCommand = new Command('create')
     const spinner = isJsonMode() ? null : ora('Creating database instance...').start();
     const res = await api.post<{ message: string; instance: DatabaseInstance }>('/api/v1/database', body);
 
-    if (isJsonMode()) {
-      jsonOutput(res.instance);
-    } else {
-      spinner!.succeed(`Created database ${chalk.bold(res.instance.name)} (${res.instance.id})`);
-    }
-    warnIfUnprotected(opts.deleteProtection, res.instance);
+    reportCreated(res.instance, opts.deleteProtection, () => spinner!.succeed(`Created database ${chalk.bold(res.instance.name)} (${res.instance.id})`));
   });
 
 export const getCommand = new Command('get')
@@ -197,12 +192,12 @@ export const updateCommand = new Command('update')
 export const rmCommand = new Command('rm')
   .alias('delete')
   .description('Delete a database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of database ${instance.name}`,

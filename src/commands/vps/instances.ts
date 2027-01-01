@@ -6,11 +6,11 @@ import { input, select, password as passwordPrompt } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { canPrompt, promptOr, confirmDestruction } from '../../lib/interactive.js';
 import { ApiError, MissingFlagsError } from '../../lib/errors.js';
-import { deleteProtectionLines, warnIfUnprotected } from '../../lib/delete-protection.js';
+import { deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
 import { resolveAlias } from '../../lib/flag-alias.js';
 import type {
   VpsInstance,
@@ -208,7 +208,7 @@ export const createCommand = new Command('create')
       return select({
         message: 'Plan:',
         choices: plansRes.plans.map((p) => ({
-          name: `${p.display_name} — ${p.cpu_cores} vCPU, ${p.memory_gb}GB RAM, ${p.storage_gb}GB — \u20AC${p.monthly_cost.toFixed(2)}/mo (${p.type})`,
+          name: `${p.display_name} — ${p.cpu_cores} vCPU, ${p.memory_gb}GB RAM, ${p.storage_gb}GB — ${formatMoney(p.monthly_cost.toFixed(2), p.currency)}/mo (${p.type})`,
           value: p.slug,
         })),
       });
@@ -280,12 +280,7 @@ export const createCommand = new Command('create')
     const spinner = isJsonMode() ? null : ora('Creating VPS instance...').start();
     const res = await api.post<{ message: string; instance: VpsInstance }>('/api/v1/vps', body);
 
-    if (isJsonMode()) {
-      jsonOutput(res.instance);
-    } else {
-      spinner!.succeed(`Created VPS ${chalk.bold(res.instance.name)} (${res.instance.id})`);
-    }
-    warnIfUnprotected(opts.deleteProtection, res.instance);
+    reportCreated(res.instance, opts.deleteProtection, () => spinner!.succeed(`Created VPS ${chalk.bold(res.instance.name)} (${res.instance.id})`));
   });
 
 export const getCommand = new Command('get')
@@ -376,12 +371,12 @@ export const updateCommand = new Command('update')
 export const deleteCommand = new Command('rm')
   .alias('delete')
   .description('Delete a VPS instance')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
   .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of VPS ${instance.name}`,

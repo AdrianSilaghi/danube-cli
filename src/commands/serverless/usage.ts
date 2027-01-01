@@ -1,6 +1,7 @@
 import { Command } from 'commander';
 import chalk from 'chalk';
 import { ApiClient } from '../../lib/api-client.js';
+import { formatMoney } from '../../lib/output.js';
 import { resolveContainer } from './resolve.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import type { ServerlessUsageResponse } from '../../types/api.js';
@@ -32,5 +33,5 @@ export const usageCommand = new Command('usage')
     console.log(`  Period:           ${res.period}`);
     console.log(`  Total Requests:   ${res.summary.total_requests.toLocaleString()}`);
     console.log(`  Compute Seconds:  ${res.summary.total_compute_seconds.toFixed(2)}`);
-    console.log(`  Cost:             \u20AC${res.summary.total_cost_dollars.toFixed(2)}`);
+    console.log(`  Cost:             ${formatMoney(res.summary.total_cost_dollars.toFixed(2), res.summary.currency)}`);
   });

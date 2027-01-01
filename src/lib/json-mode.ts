@@ -42,14 +42,17 @@ function emit(payload: JsonEnvelope): void {
  * Wrapping happens here rather than at the ~100 call sites, so a command
  * cannot forget to do it and the shape cannot drift between commands.
  */
-export function jsonOutput(data: unknown): void {
+export function jsonOutput(data: unknown, warnings: string[] = []): void {
   emit({
     success: true,
     data,
     error: null,
     // A list's length is worth stating outright: it is the first thing a
     // caller checks, and counting client-side invites off-by-one paging bugs.
-    meta: Array.isArray(data) ? { count: data.length } : {},
+    meta: {
+      ...(Array.isArray(data) && { count: data.length }),
+      ...(warnings.length > 0 && { warnings }),
+    },
   });
 }
 

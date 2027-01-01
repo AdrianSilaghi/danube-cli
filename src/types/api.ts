@@ -470,6 +470,8 @@ export interface VpsPlanInfo {
   memory_gb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -546,6 +548,8 @@ export interface CachePlanInfo {
   memory_mb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -656,6 +660,8 @@ export interface DatabasePlanInfo {
   memory_mb: number;
   storage_gb: number;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -906,6 +912,8 @@ export interface ServerlessShowResponse {
   metrics: Record<string, unknown>;
   url: string | null;
   monthly_cost: number;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
 
 export interface ServerlessCreateResponse {
@@ -927,6 +935,8 @@ export interface ServerlessUsageResponse {
     total_compute_seconds: number;
     total_cost_cents: number;
     total_cost_dollars: number;
+    /** Not sent yet; euros when absent. */
+    currency?: string;
   };
 }
 
@@ -1210,4 +1220,6 @@ export interface VpsVolume {
   /** Not in the listing of one instance's volumes. */
   vps_instance?: { id: string; name: string };
   created_at: string | null;
+  /** Not sent yet; euros when absent. */
+  currency?: string;
 }
