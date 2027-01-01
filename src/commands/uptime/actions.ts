@@ -32,10 +32,10 @@ const SEVERITY_COLOR: Record<Finding['severity'], (s: string) => string> = {
 
 export const pauseCommand = new Command('pause')
   .description('Pause an uptime check')
-  .argument('<name-or-id>', 'Check name or ID')
+  .argument('<name-or-id>', 'Exact check name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId);
+    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId, { exact: true });
 
     // The endpoint is a toggle, so calling it on an already-paused check
     // would silently RESUME it. Refuse rather than do the opposite of what
@@ -57,10 +57,10 @@ export const pauseCommand = new Command('pause')
 
 export const resumeCommand = new Command('resume')
   .description('Resume a paused uptime check')
-  .argument('<name-or-id>', 'Check name or ID')
+  .argument('<name-or-id>', 'Exact check name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId);
+    const check = await resolveResource<UptimeCheck>(api, BASE, 'uptime check', nameOrId, { exact: true });
 
     if (check.enabled) {
       console.error(chalk.yellow(`Uptime check ${check.name} is already running.`));

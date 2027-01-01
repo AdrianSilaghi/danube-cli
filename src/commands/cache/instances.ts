@@ -154,7 +154,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update a cache instance')
-  .argument('<name-or-id>', 'Cache instance name or ID')
+  .argument('<name-or-id>', 'Exact cache instance name or ID')
   .option('--name <name>', 'New name')
   .option('--profile <profile>', 'Resource profile: micro, small, medium, large')
   .option('--snapshots', 'Enable automated snapshots')
@@ -171,7 +171,7 @@ export const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId);
+    const instance = await resolveResource<CacheInstance>(api, '/api/v1/cache', 'cache', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating cache instance...').start();
     const res = await api.put<{ message: string; instance: CacheInstance }>(`/api/v1/cache/${instance.id}`, body);
 

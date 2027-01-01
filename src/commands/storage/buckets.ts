@@ -166,7 +166,7 @@ const getCommand = new Command('get')
 
 const updateCommand = new Command('update')
   .description('Update bucket settings')
-  .argument('<name-or-id>', 'Bucket name or ID')
+  .argument('<name-or-id>', 'Exact bucket name or ID')
   .option('--display-name <name>', 'Set display name')
   .option('--versioning', 'Enable versioning')
   .option('--no-versioning', 'Disable versioning')
@@ -194,7 +194,7 @@ const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId);
+    const bucket = await resolveResource<StorageBucket>(api, '/api/v1/storage/buckets', 'bucket', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating bucket...').start();
 
     const res = await api.put<{ message: string; bucket: StorageBucket }>(`/api/v1/storage/buckets/${bucket.id}`, body);

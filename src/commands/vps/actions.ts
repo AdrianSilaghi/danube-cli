@@ -11,10 +11,10 @@ import type { VpsInstance, VpsStatus, VpsMetrics, VpsImageGroup } from '../../ty
 
 export const startCommand = new Command('start')
   .description('Start a stopped VPS instance')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Starting VPS...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/vps/${instance.id}/start`);
 
@@ -27,10 +27,10 @@ export const startCommand = new Command('start')
 
 export const stopCommand = new Command('stop')
   .description('Stop a running VPS instance')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Stopping VPS...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/vps/${instance.id}/stop`);
 
@@ -43,10 +43,10 @@ export const stopCommand = new Command('stop')
 
 export const rebootCommand = new Command('reboot')
   .description('Reboot a running VPS instance')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Rebooting VPS...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/vps/${instance.id}/reboot`);
 

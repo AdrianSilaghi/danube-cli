@@ -67,8 +67,9 @@ missing required flags fail with `missing_required_flag` (exit 2) and destructiv
 `--force`/`--yes` or fail with `confirmation_required` (exit 5). List commands return the complete
 collection (all pages).
 
-Commands that destroy (`rm`, `vps reinstall`, `registry repos rm-tag`) take an exact name or the
-full id, never the beginning of an id.
+Commands that change or destroy something (`update`, `start`, `stop`, `dns enable`, `rm`, `vps reinstall`
+and the like) take an exact name or the full id, never the beginning of an id. Most commands that only read
+also accept the beginning of an id.
 
 **Every `--json` invocation emits one envelope, on stdout, success or failure:**
 

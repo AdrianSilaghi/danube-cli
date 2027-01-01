@@ -53,7 +53,7 @@ const lsCommand = new Command('ls')
 
 const createCommand = new Command('create')
   .description('Create a snapshot of a VPS')
-  .argument('<vps-name-or-id>', 'VPS name or ID')
+  .argument('<vps-name-or-id>', 'Exact VPS name or ID')
   .option('--name <name>', 'Snapshot name')
   .option('--description <text>', 'Optional description')
   .addHelpText('after', '\nRequires: snapshot:write (API token).')
@@ -64,7 +64,7 @@ const createCommand = new Command('create')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
 
     const body: Record<string, unknown> = {
       vps_instance_id: instance.id,

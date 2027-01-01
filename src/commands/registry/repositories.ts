@@ -42,15 +42,18 @@ const REPOS_PATH = '/api/v1/registry/repositories';
 
 /**
  * Repositories are addressed by path (`tenant/api`) rather than a name field,
- * so the shared resolveResource helper does not fit. An id prefix also works,
- * except for `exact` callers (those that delete).
+ * so the shared resolveResource helper does not fit. The end of a path and an id
+ * prefix also work, except for `exact` callers (those that delete): they take the
+ * id, the path, or the path without its project, so `web` never means
+ * `acme/staging/web`.
  */
 async function resolveRepository(api: ApiClient, pathOrId: string, exact = false): Promise<RegistryRepository> {
   const { items } = await fetchAllPages<RegistryRepository>(api, REPOS_PATH);
 
   const matches = items.filter(
     (r) =>
-      r.path === pathOrId || r.id === pathOrId || r.path.endsWith(`/${pathOrId}`) || (!exact && r.id.startsWith(pathOrId)),
+      r.path === pathOrId || r.id === pathOrId || r.path.slice(r.path.indexOf('/') + 1) === pathOrId ||
+      (!exact && (r.path.endsWith(`/${pathOrId}`) || r.id.startsWith(pathOrId))),
   );
 
   if (matches.length === 0) {

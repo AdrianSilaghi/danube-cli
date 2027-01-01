@@ -10,10 +10,10 @@ import type { DatabaseCredentials, DatabaseMetricsResponse, DatabaseInstance } f
 
 export const startCommand = new Command('start')
   .description('Start a stopped database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Starting database...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/database/${instance.id}/start`);
 
@@ -26,10 +26,10 @@ export const startCommand = new Command('start')
 
 export const stopCommand = new Command('stop')
   .description('Stop a running database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Stopping database...').start();
     const res = await api.post<{ message: string; status: string }>(`/api/v1/database/${instance.id}/stop`);
 
@@ -110,10 +110,10 @@ export const dnsCommand = new Command('dns')
 dnsCommand
   .command('enable')
   .description('Enable public DNS')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Enabling DNS...').start();
     const res = await api.post<{ message: string }>(`/api/v1/database/${instance.id}/dns`);
 
@@ -127,10 +127,10 @@ dnsCommand
 dnsCommand
   .command('disable')
   .description('Disable public DNS')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Disabling DNS...').start();
     const res = await api.delete<{ message: string }>(`/api/v1/database/${instance.id}/dns`);
 

@@ -217,7 +217,7 @@ const getCommand = new Command('get')
 
 const updateCommand = new Command('update')
   .description('Update an app instance')
-  .argument('<name-or-id>', 'App name or ID')
+  .argument('<name-or-id>', 'Exact app name or ID')
   .option('--profile <profile>', 'New resource profile slug')
   .action(async (nameOrId: string, opts: Record<string, string>) => {
     if (!opts.profile) {
@@ -227,7 +227,7 @@ const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveApp(api, nameOrId);
+    const instance = await resolveApp(api, nameOrId, true);
     const updated = await api.put<Record<string, unknown>>(`/api/v1/apps/${instance.id}`, {
       resource_profile: opts.profile,
     });
@@ -267,10 +267,10 @@ const rmCommand = new Command('rm')
 
 const restartCommand = new Command('restart')
   .description('Restart an app instance')
-  .argument('<name-or-id>', 'App name or ID')
+  .argument('<name-or-id>', 'Exact app name or ID')
   .action(async (nameOrId: string) => {
     const api = await ApiClient.create();
-    const instance = await resolveApp(api, nameOrId);
+    const instance = await resolveApp(api, nameOrId, true);
     const res = await api.post<Record<string, unknown>>(`/api/v1/apps/${instance.id}/restart`);
 
     if (isJsonMode()) {

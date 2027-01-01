@@ -126,7 +126,7 @@ export const showCommand = new Command('show')
 
 export const createCommand = new Command('create')
   .description('Create a schedule that runs a command on a repeating basis')
-  .argument('<container>', 'Container name or ID')
+  .argument('<container>', 'Exact container name or ID')
   .argument('[command...]', "Command to run (omit to use the image's entrypoint)")
   .requiredOption('--name <name>', 'Schedule name, unique per container')
   .requiredOption('--cron <expression>', 'Five-field cron expression, e.g. "0 3 * * *"')
@@ -141,7 +141,7 @@ export const createCommand = new Command('create')
     timeout: string;
   }) => {
     const api = await ApiClient.create();
-    const container = await resolveContainer(api, containerRef);
+    const container = await resolveContainer(api, containerRef, true);
 
     // No --env here, deliberately: a schedule is stored, and override values
     // are never kept at rest. A scheduled run uses the container's own
@@ -190,11 +190,11 @@ export const rmCommand = new Command('rm')
 function setEnabled(name: string, enabled: boolean, description: string): Command {
   return new Command(name)
     .description(description)
-    .argument('<container>', 'Container name or ID')
+    .argument('<container>', 'Exact container name or ID')
     .argument('<schedule>', 'Schedule name or ID')
     .action(async (containerRef: string, scheduleRef: string) => {
       const api = await ApiClient.create();
-      const container = await resolveContainer(api, containerRef);
+      const container = await resolveContainer(api, containerRef, true);
       const schedule = await resolveSchedule(api, container.id, scheduleRef);
 
       const res = await runsApi(() =>

@@ -52,7 +52,7 @@ const lsCommand = new Command('ls')
 
 const createCommand = new Command('create')
   .description('Create a database snapshot')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('--name <name>', 'Snapshot name')
   .option('--description <text>', 'Optional description')
   .action(async (nameOrId: string, opts: { name?: string; description?: string }) => {
@@ -62,7 +62,7 @@ const createCommand = new Command('create')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const body: Record<string, unknown> = {
       database_instance_id: instance.id,

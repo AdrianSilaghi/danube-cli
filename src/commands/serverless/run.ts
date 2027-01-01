@@ -34,7 +34,7 @@ interface RunOptions {
  */
 export const runCommand = new Command('run')
   .description("Run a container's image once, on demand, as a Kubernetes Job")
-  .argument('<name-or-id>', 'Container name or ID')
+  .argument('<name-or-id>', 'Exact container name or ID')
   .argument('[command...]', 'Command to run, after --, e.g. -- npm run migrate')
   .option('--tag <tag>', "Image tag to run (defaults to the container's current tag)")
   .option('--env <pairs...>', 'Environment variables for this run only (KEY=VALUE, or KEY to read it from your environment)')
@@ -48,7 +48,7 @@ export const runCommand = new Command('run')
     const { env } = await readEnvironmentFlags({ env: opts.env, envFile: opts.envFile });
 
     const api = await ApiClient.create();
-    const container = await resolveContainer(api, nameOrId);
+    const container = await resolveContainer(api, nameOrId, true);
 
     const body: Record<string, unknown> = {};
     if (command.length > 0) body.command = command;

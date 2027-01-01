@@ -161,7 +161,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update a database instance')
-  .argument('<name-or-id>', 'Database instance name or ID')
+  .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('--name <name>', 'New name')
   .option('--profile <profile>', 'Resource profile: micro, small, medium, large')
   .option('--snapshots', 'Enable automated snapshots')
@@ -178,7 +178,7 @@ export const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId);
+    const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating database instance...').start();
     const res = await api.put<{ message: string; instance: DatabaseInstance }>(`/api/v1/database/${instance.id}`, body);
 

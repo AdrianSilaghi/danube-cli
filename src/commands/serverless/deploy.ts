@@ -16,14 +16,14 @@ export const POLL_TIMEOUT = 10 * 60 * 1000; // 10 minutes for serverless builds
 
 export const deployCommand = new Command('deploy')
   .description('Deploy a serverless container from local directory')
-  .argument('<name-or-id>', 'Container name or ID')
+  .argument('<name-or-id>', 'Exact container name or ID')
   .option('--dir <directory>', 'Directory to deploy (default: current directory)')
   .option('--no-wait', 'Skip waiting for build to complete')
   .action(async (nameOrId: string, opts: { dir?: string; wait: boolean }) => {
     const api = await ApiClient.create();
 
     // Resolve container
-    const container = await resolveContainer(api, nameOrId);
+    const container = await resolveContainer(api, nameOrId, true);
 
     // Resolve deploy directory
     const deployDir = resolve(opts.dir || '.');

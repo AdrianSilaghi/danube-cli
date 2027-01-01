@@ -329,7 +329,7 @@ export const getCommand = new Command('get')
 
 export const updateCommand = new Command('update')
   .description('Update VPS instance (must be stopped)')
-  .argument('<name-or-id>', 'VPS name or ID')
+  .argument('<name-or-id>', 'Exact VPS name or ID')
   .option('--plan <plan>', 'Resource profile')
   .option('--cpu-type <type>', 'CPU allocation: shared or dedicated')
   .option('--cpu-cores <cores>', 'Number of CPU cores')
@@ -356,7 +356,7 @@ export const updateCommand = new Command('update')
     }
 
     const api = await ApiClient.create();
-    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId);
+    const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
     const spinner = isJsonMode() ? null : ora('Updating VPS instance...').start();
 
     const res = await api.put<{ message: string; instance: VpsInstance }>(`/api/v1/vps/${instance.id}`, body);
