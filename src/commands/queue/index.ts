@@ -4,7 +4,7 @@ import ora from 'ora';
 import { input } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import {
@@ -79,7 +79,7 @@ const lsCommand = new Command('ls')
           q.resource_profile ?? '-',
           q.version ?? '-',
           q.endpoint ?? '-',
-          `€${q.monthly_cost ?? q.monthly_cost_dollars ?? '-'}/mo`,
+          `${formatMonthlyCost(q)}/mo`,
           formatDate(q.created_at),
         ]),
       ),

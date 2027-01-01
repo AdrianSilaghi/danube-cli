@@ -5,7 +5,7 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import {
@@ -107,7 +107,7 @@ const lsCommand = new Command('ls')
           statusColor(a.status),
           a.version ?? '-',
           a.url ?? '-',
-          `€${a.monthly_cost ?? a.monthly_cost_dollars ?? '-'}/mo`,
+          `${formatMonthlyCost(a)}/mo`,
           formatDate(a.created_at),
         ]),
       ),

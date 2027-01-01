@@ -42,4 +42,15 @@ describe('monthly cost', () => {
     await vpsLs.parseAsync(['node', 'test']);
     expect(output()).toContain('\u20AC0/mo');
   });
+
+  it('names the currency the server sends', async () => {
+    mockGet.mockResolvedValue(page([item({ monthly_cost: 7.77, currency: 'EUR' })]));
+    await vpsLs.parseAsync(['node', 'test']);
+    expect(output()).toContain('\u20AC7.77/mo');
+
+    log.mockClear();
+    mockGet.mockResolvedValue(page([item({ monthly_cost: 38.5, currency: 'RON' })]));
+    await vpsLs.parseAsync(['node', 'test']);
+    expect(output()).toContain('RON 38.5/mo');
+  });
 });

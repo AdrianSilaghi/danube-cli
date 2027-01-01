@@ -324,6 +324,7 @@ minor counts as a major, per semver.
 | `danube vps get <name-or-id>` | Show VPS details and connection info |
 | `danube vps update <name-or-id>` | Update VPS config (must be stopped) |
 | `danube vps rm <name-or-id>` | Delete a VPS instance |
+| `danube vps delete-protection <name-or-id> on\|off` | While on, delete, reinstall and restore are refused (`create --delete-protection` sets it from the start) |
 | `danube vps start <name-or-id>` | Start a stopped VPS |
 | `danube vps stop <name-or-id>` | Stop a running VPS |
 | `danube vps reboot <name-or-id>` | Reboot a running VPS |
@@ -374,6 +375,7 @@ danube vps reboot <name-or-id>
 | `danube storage buckets get <name-or-id>` | Show bucket details |
 | `danube storage buckets update <name-or-id>` | Update bucket settings |
 | `danube storage buckets rm <name-or-id>` | Delete a bucket |
+| `danube storage buckets delete-protection <name-or-id> on\|off` | While on, deleting the bucket is refused; objects in it can still be deleted (`create --delete-protection` sets it from the start) |
 | `danube storage buckets metrics <name-or-id>` | Show bucket metrics |
 | `danube storage keys ls` | List all access keys, with their id and scope |
 | `danube storage keys create` | Create a new access key (`--name`, `--expires`, `--scope`, `--bucket`) |
@@ -583,6 +585,7 @@ Managed MySQL / PostgreSQL / MariaDB with read-replica support.
 | `danube database get <name-or-id>` | Show database details |
 | `danube database update <name-or-id>` | Update resource profile or name |
 | `danube database rm <name-or-id>` | Delete a database instance |
+| `danube database delete-protection <name-or-id> on\|off` | While on, delete and restore are refused (`create --delete-protection` sets it from the start) |
 | `danube database start <name-or-id>` | Start a stopped database |
 | `danube database stop <name-or-id>` | Stop a running database |
 | `danube database credentials <name-or-id>` | Show connection URL, username, and password |

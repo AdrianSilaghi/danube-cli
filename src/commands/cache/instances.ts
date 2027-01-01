@@ -5,7 +5,7 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import type { CacheInstance, CacheProvider, CachePlanInfo, PlansResponse } from '../../types/api.js';
@@ -37,7 +37,7 @@ export const lsCommand = new Command('ls')
       c.resource_profile ?? '-',
       `${(c.memory_size_mb / 1024).toFixed(2)} GB`,
       c.endpoint ?? '-',
-      `\u20AC${c.monthly_cost ?? c.monthly_cost_dollars}/mo`,
+      `${formatMonthlyCost(c)}/mo`,
       formatDate(c.created_at),
     ]);
 
@@ -144,7 +144,7 @@ export const getCommand = new Command('get')
       ['Endpoint', c.endpoint ?? '-'],
       ['Port', c.port !== null ? String(c.port) : '-'],
       ['Connection', res.connection_info ?? '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? c.monthly_cost ?? c.monthly_cost_dollars}/mo`],
+      ['Cost', `${formatMonthlyCost({ ...c, monthly_cost: res.monthly_cost ?? c.monthly_cost })}/mo`],
       ['Created', formatDate(c.created_at)],
       ['Deployed', c.deployed_at ? formatDate(c.deployed_at) : '-'],
     ];

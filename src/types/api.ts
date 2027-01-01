@@ -202,6 +202,12 @@ export interface StorageBucket {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
+  /** Set when the storage gateway did not accept the last delete protection change. */
+  delete_protection_error?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -307,6 +313,8 @@ export interface StorageMetrics {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
   freshness?: 'fresh' | 'lagging' | 'stale' | 'never';
   last_sync_at: string | null;
   metrics_precomputed_at?: string | null;
@@ -387,6 +395,10 @@ export interface VpsInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -483,6 +495,8 @@ export interface CacheInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -561,6 +575,10 @@ export interface DatabaseInstance {
   /** Absent on servers that only send `monthly_cost_dollars`. */
   monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
+  /** The currency of `monthly_cost`; absent on an older server. */
+  currency?: string;
+  /** Absent on a server without delete protection. */
+  delete_protection?: boolean;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;

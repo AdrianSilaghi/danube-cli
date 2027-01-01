@@ -9,6 +9,7 @@
 - `danube kubernetes` (`k8s`) lists, shows, creates and deletes clusters, and scales, adds and removes node pools (scaling down asks first). The kubeconfig is downloaded in the web console.
 - `danube volumes` lists, shows, creates, resizes and deletes the block volumes of your VPS instances.
 - `danube networks` (`private-networks`) lists, shows, creates and deletes private networks, and attaches and detaches VPS instances.
+- Delete protection for VPS, databases and buckets: `create --delete-protection`, and `delete-protection <name-or-id> on|off`. `get` shows it. On a server without the feature, `create` warns that it is not on and `delete-protection` changes nothing.
 
 ### Changed
 

@@ -6,10 +6,11 @@ import { input, select, password as passwordPrompt } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails } from '../../lib/output.js';
+import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { canPrompt, promptOr, confirmDestruction } from '../../lib/interactive.js';
 import { ApiError, MissingFlagsError } from '../../lib/errors.js';
+import { deleteProtectionLines, warnIfUnprotected } from '../../lib/delete-protection.js';
 import { resolveAlias } from '../../lib/flag-alias.js';
 import type {
   VpsInstance,
@@ -120,7 +121,7 @@ export const lsCommand = new Command('ls')
       `${v.cpu_cores} ${v.cpu_allocation_type}${v.cpu_platform ? ` ${v.cpu_platform}` : ''}`,
       `${v.memory_size_gb}GB`,
       `${v.storage_size_gb}GB`,
-      `\u20AC${v.monthly_cost ?? v.monthly_cost_dollars}/mo`,
+      `${formatMonthlyCost(v)}/mo`,
       formatDate(v.created_at),
     ]);
 
@@ -152,10 +153,11 @@ export const createCommand = new Command('create')
   .option('--ssh-key-id <id>', 'SSH key ID for authentication')
   .option('--password <password>', 'Root password (min 12 chars)')
   .option('--datacenter <dc>', 'Datacenter region', 'fsn1')
+  .option('--delete-protection', 'Refuse deletion, reinstall and restore until turned off')
   .action(async (rawOpts: {
     name?: string; image?: string; plan?: string; resourceProfile?: string;
     cpuType?: string; cpuAllocationType?: string; cpuPlatform?: string; processor?: string; network?: string; networkStack?: string;
-    sshKeyId?: string; password?: string; datacenter: string;
+    sshKeyId?: string; password?: string; datacenter: string; deleteProtection?: boolean;
   }) => {
     const opts = {
       ...rawOpts,
@@ -269,6 +271,7 @@ export const createCommand = new Command('create')
     };
 
     if (sshKeyId) body.ssh_key_id = sshKeyId;
+    if (opts.deleteProtection) body.delete_protection = true;
     if (pass) {
       body.password = pass;
       body.password_confirmation = pass;
@@ -279,9 +282,10 @@ export const createCommand = new Command('create')
 
     if (isJsonMode()) {
       jsonOutput(res.instance);
-      return;
+    } else {
+      spinner!.succeed(`Created VPS ${chalk.bold(res.instance.name)} (${res.instance.id})`);
     }
-    spinner!.succeed(`Created VPS ${chalk.bold(res.instance.name)} (${res.instance.id})`);
+    warnIfUnprotected(opts.deleteProtection, res.instance);
   });
 
 export const getCommand = new Command('get')
@@ -319,7 +323,8 @@ export const getCommand = new Command('get')
       ['Internal DNS', res.connection_info.internal_fqdn ?? '-'],
       ['SSH', sshCmd],
       ['VNC', v.vnc_access_url || '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? v.monthly_cost ?? v.monthly_cost_dollars}/mo`],
+      ['Cost', `${formatMonthlyCost({ ...v, monthly_cost: res.monthly_cost ?? v.monthly_cost })}/mo`],
+      ...deleteProtectionLines(v),
       ['Created', formatDate(v.created_at)],
       ['Deployed', v.deployed_at ? formatDate(v.deployed_at) : '-'],
     ];
