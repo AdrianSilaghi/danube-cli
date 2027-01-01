@@ -111,7 +111,7 @@ const cloneCommand = new Command('clone')
   .description('Clone a database snapshot into a new instance')
   .argument('<snapshot-id>', 'Snapshot ID')
   .option('--name <name>', 'Name for the new cloned instance')
-  .option('--database-name <name>', 'Initial database name for the clone (optional)')
+  .option('--database-name <name>', 'Must match the source database name; a clone cannot rename it')
   .option('--source-type <type>', 'Clone source; only volume_snapshot is available', CLONE_SOURCE_TYPE)
   .action(async (snapshotId: string, opts: { name?: string; databaseName?: string; sourceType: string }) => {
     if (!opts.name) {

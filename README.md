@@ -610,7 +610,7 @@ Managed MySQL / PostgreSQL / MariaDB with read-replica support.
 | `danube database snapshots ls` | List snapshots (optional `--instance <name-or-id>`) |
 | `danube database snapshots create <name-or-id> --name <name>` | Create a snapshot |
 | `danube database snapshots restore <snapshot-id>` | Restore into source instance |
-| `danube database snapshots clone <snapshot-id> --name <new> [--database-name <db>]` | Clone into a new instance |
+| `danube database snapshots clone <snapshot-id> --name <new>` | Clone into a new instance (keeps the source database name) |
 | `danube database snapshots rm <snapshot-id>` | Delete a snapshot |
 
 #### Create a database
