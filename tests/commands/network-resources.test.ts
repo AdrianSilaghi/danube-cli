@@ -27,7 +27,7 @@ const { volumesCommand } = await import('../../src/commands/volumes.js');
 const { networksCommand } = await import('../../src/commands/networks.js');
 const { buildProgram } = await import('../../src/program.js');
 const { findUnknownCommand } = await import('../../src/lib/command-resolution.js');
-const { setJsonMode } = await import('../../src/lib/json-mode.js');
+const { setJsonMode, isJsonMode } = await import('../../src/lib/json-mode.js');
 const { ConfirmationRequiredError, MissingFlagsError, UsageError, ResourceNotFoundError } = await import('../../src/lib/errors.js');
 
 const page = (data: unknown[]) => ({ data, pagination: { current_page: 1, last_page: 1, per_page: 100, total: data.length } });
@@ -156,6 +156,42 @@ describe('network resource commands', () => {
       expect(output()).toContain('danube firewalls deploy fw-uuid');
     });
 
+    it('asks before a new set drops a rule, naming it', async () => {
+      const kept = JSON.stringify([firewall.rules[0]]);
+      mockPut.mockResolvedValue({ firewall });
+
+      await expect(run(firewallsCommand, 'update', 'web', '--rules', kept)).rejects.toThrow(ConfirmationRequiredError);
+      await expect(run(firewallsCommand, 'update', 'web', '--rules', '[]')).rejects.toThrow('removing 2 rule(s)');
+
+      interactive(true);
+      mockConfirm.mockResolvedValue(false);
+      await run(firewallsCommand, 'update', 'web', '--rules', kept);
+      expect(mockConfirm.mock.calls[0]![0].message).toContain('range (inbound allow udp 1000-2000)');
+      expect(mockConfirm.mock.calls[0]![0].message).not.toContain('https');
+      expect(mockPut).not.toHaveBeenCalled();
+
+      interactive(false);
+      await run(firewallsCommand, 'update', 'web', '--rules', kept, '--force');
+      expect(mockPut).toHaveBeenCalledWith('/api/v1/firewalls/fw-uuid', { rules: [firewall.rules[0]] });
+    });
+
+    it('does not ask for a locked rule, which the API keeps', async () => {
+      api({ '/api/v1/firewalls': page([{ ...firewall, rules: [{ ...firewall.rules[0], is_locked: true }] }]) });
+      mockPut.mockResolvedValue({ firewall });
+      await run(firewallsCommand, 'update', 'web', '--rules', '[]');
+      expect(mockPut).toHaveBeenCalled();
+    });
+
+    it('does not claim to detach what was never attached', async () => {
+      api({
+        '/api/v1/firewalls': page([firewall]),
+        '/api/v1/firewalls/fw-uuid': { firewall: { ...firewall, attached_instances: [] } },
+        '/api/v1/vps': page([vps]),
+      });
+      await expect(run(firewallsCommand, 'detach', 'web', '--vps', 'web-1', '--force')).rejects.toThrow(ResourceNotFoundError);
+      expect(mockPost).not.toHaveBeenCalled();
+    });
+
     it.each(['null', '{"rules":[]}', 'not json'])('refuses rules that are %s before any request', async (rules) => {
       await expect(run(firewallsCommand, 'update', 'web', '--rules', rules)).rejects.toThrow(UsageError);
       expect(mockGet).not.toHaveBeenCalled();
@@ -173,6 +209,11 @@ describe('network resource commands', () => {
       await run(firewallsCommand, 'attach', 'web', '--vps', 'web-1');
       expect(mockPost).toHaveBeenLastCalledWith('/api/v1/firewalls/fw-uuid/attach', { instance_type: 'vps', instance_id: 'vps-uuid' });
 
+      api({
+        '/api/v1/firewalls': page([firewall]),
+        '/api/v1/firewalls/fw-uuid': { firewall: { ...firewall, attached_instances: [{ id: 'app-uuid', type: 'serverless' }] } },
+        '/api/v1/serverless': page([{ id: 'app-uuid', name: 'api' }]),
+      });
       await run(firewallsCommand, 'detach', 'web', '--rapids', 'api', '--force');
       expect(mockPost).toHaveBeenLastCalledWith('/api/v1/firewalls/fw-uuid/detach', { instance_type: 'serverless', instance_id: 'app-uuid' });
 
@@ -198,10 +239,20 @@ describe('network resource commands', () => {
       expect(mockPost).toHaveBeenCalledWith('/api/v1/ssh-keys', { name: 'laptop', public_key: 'ssh-ed25519 AAAA me@host', is_default: true });
     });
 
-    it('never sends a private key', async () => {
-      await expect(run(sshKeysCommand, 'create', '--name', 'k', '--public-key', '-----BEGIN OPENSSH PRIVATE KEY-----\nx'))
-        .rejects.toThrow(UsageError);
+    it.each([
+      ['an OpenSSH private key', '-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----'],
+      ['a PuTTY private key', 'PuTTY-User-Key-File-3: ssh-ed25519\nPrivate-Lines: 1\nsecret'],
+      ['a private key after a public one', 'ssh-ed25519 AAAA me\n-----BEGIN PRIVATE KEY-----'],
+      ['nothing', '   '],
+    ])('sends only a public key, not %s', async (_what, content) => {
+      await expect(run(sshKeysCommand, 'create', '--name', 'k', '--public-key', content)).rejects.toThrow(UsageError);
       expect(mockPost).not.toHaveBeenCalled();
+    });
+
+    it.each(['ssh-rsa AAAA', 'ecdsa-sha2-nistp256 AAAA me@host', 'sk-ssh-ed25519@openssh.com AAAA a b'])('takes %s', async (line) => {
+      mockPost.mockResolvedValue({ key });
+      await run(sshKeysCommand, 'create', '--name', 'k', '--public-key', line);
+      expect(mockPost).toHaveBeenCalledWith('/api/v1/ssh-keys', { name: 'k', public_key: line });
     });
 
     it('matches a numeric ID whole', async () => {
@@ -234,6 +285,23 @@ describe('network resource commands', () => {
       expect(mockPost).not.toHaveBeenCalled();
     });
 
+    it('asks before scaling a pool down', async () => {
+      mockPost.mockResolvedValue({ pool: 'default', target_count: 1 });
+
+      // No --pool: the first pool, which has 2 nodes.
+      await expect(run(kubernetesCommand, 'scale', 'prod', '--count', '1')).rejects.toThrow(ConfirmationRequiredError);
+
+      interactive(true);
+      mockConfirm.mockResolvedValue(false);
+      await run(kubernetesCommand, 'scale', 'prod', '--count', '1', '--pool', 'default');
+      expect(mockConfirm.mock.calls[0]![0].message).toContain('from 2 to 1');
+      expect(mockPost).not.toHaveBeenCalled();
+
+      interactive(false);
+      await run(kubernetesCommand, 'scale', 'prod', '--count', '1', '-y');
+      expect(mockPost).toHaveBeenCalledWith('/api/v1/kubernetes/k8s-uuid/scale', { count: 1 });
+    });
+
     it('shows pools, scales and adds a pool', async () => {
       await run(kubernetesCommand, 'get', 'prod');
       expect(output()).toContain('default');
@@ -245,6 +313,17 @@ describe('network resource commands', () => {
       await run(kubernetesCommand, 'pools', 'add', 'prod', '--name', 'jobs', '--plan', 'large', '--count', '1');
       expect(mockPost).toHaveBeenLastCalledWith('/api/v1/kubernetes/k8s-uuid/pools', { name: 'jobs', plan: 'large', count: 1 });
     });
+  });
+
+  it('reports a bad --pool in the JSON envelope', async () => {
+    const program = buildProgram().exitOverride();
+    const parsed = program.parseAsync(['node', 'test', '--json', 'kubernetes', 'create', '--name', 'p', '--k8s-version', '1.35', '--pool', 'bad']);
+
+    await expect(parsed).rejects.toThrow(UsageError);
+    // handleError prints the envelope only if --json took effect before the refusal.
+    expect(isJsonMode()).toBe(true);
+    // The command objects are shared: their parent must not keep --json for later tests.
+    program.setOptionValue('json', false);
   });
 
   describe('volumes', () => {

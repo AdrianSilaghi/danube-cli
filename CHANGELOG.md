@@ -4,11 +4,15 @@
 
 ### New
 
-- `danube firewalls` lists, shows, creates, updates, deletes and deploys firewalls, and attaches them to or detaches them from a VPS, cache, database, queue or Rapids container. Rules are given as JSON with `--rules`.
-- `danube ssh-keys` lists, shows, adds and deletes your SSH keys. A private key is refused before anything is sent.
-- `danube kubernetes` (`k8s`) lists, shows, creates and deletes clusters, and scales, adds and removes node pools. The kubeconfig is downloaded in the web console.
+- `danube firewalls` lists, shows, creates, updates, deletes and deploys firewalls, and attaches them to or detaches them from a VPS, cache, database, queue or Rapids container. Rules are given as JSON with `--rules`; an update that drops a rule asks first.
+- `danube ssh-keys` lists, shows, adds and deletes your SSH keys. Only a one-line public key is sent: a private key, in any format, is refused before that.
+- `danube kubernetes` (`k8s`) lists, shows, creates and deletes clusters, and scales, adds and removes node pools (scaling down asks first). The kubeconfig is downloaded in the web console.
 - `danube volumes` lists, shows, creates, resizes and deletes the block volumes of your VPS instances.
 - `danube networks` (`private-networks`) lists, shows, creates and deletes private networks, and attaches and detaches VPS instances.
+
+### Changed
+
+- Costs are read from `monthly_cost`, and from `monthly_cost_dollars` when a server does not send it.
 
 ## 1.13.0
 

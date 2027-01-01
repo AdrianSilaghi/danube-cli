@@ -199,6 +199,8 @@ export interface StorageBucket {
   object_count: number | null;
   size_limit_bytes: number | null;
   monthly_cost_cents: number | null;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: number;
   created_at: string;
   updated_at: string;
@@ -302,6 +304,8 @@ export interface StorageMetrics {
   ingress_bytes_24h?: number | null;
   ingress_human_24h?: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string;
   freshness?: 'fresh' | 'lagging' | 'stale' | 'never';
   last_sync_at: string | null;
@@ -380,6 +384,8 @@ export interface VpsInstance {
   ipv6_address: string | null;
   vnc_access_url: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: number;
   deployed_at: string | null;
   created_at: string;
@@ -474,6 +480,8 @@ export interface CacheInstance {
   endpoint: string | null;
   port: number | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
   deployed_at: string | null;
   created_at: string;
@@ -550,6 +558,8 @@ export interface DatabaseInstance {
   port: number | null;
   username: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
   deployed_at: string | null;
   created_at: string;

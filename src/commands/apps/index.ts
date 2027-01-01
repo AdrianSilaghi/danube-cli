@@ -34,6 +34,7 @@ interface AppInstance {
   subdomain?: string | null;
   url?: string | null;
   admin_user?: string | null;
+  monthly_cost?: number | string | null;
   monthly_cost_dollars?: number | string | null;
   created_at: string;
 }
@@ -106,7 +107,7 @@ const lsCommand = new Command('ls')
           statusColor(a.status),
           a.version ?? '-',
           a.url ?? '-',
-          `€${a.monthly_cost_dollars ?? '-'}/mo`,
+          `€${a.monthly_cost ?? a.monthly_cost_dollars ?? '-'}/mo`,
           formatDate(a.created_at),
         ]),
       ),

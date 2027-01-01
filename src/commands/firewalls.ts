@@ -8,7 +8,7 @@ import { formatTable, statusColor, formatDate, printDetails } from '../lib/outpu
 import { isJsonMode, jsonOutput } from '../lib/json-mode.js';
 import { confirmDestruction } from '../lib/interactive.js';
 import { readInput } from '../lib/read-input.js';
-import { MissingFlagsError, UsageError } from '../lib/errors.js';
+import { MissingFlagsError, ResourceNotFoundError, UsageError } from '../lib/errors.js';
 import type { Firewall, FirewallRule } from '../types/api.js';
 
 const BASE = '/api/v1/firewalls';
@@ -61,6 +61,13 @@ function sources(rule: FirewallRule): string {
   ];
 
   return all.length > 0 ? all.join(', ') : 'any';
+}
+
+/** The rules a new set drops: every unlocked one whose ID it does not carry. */
+function removedRules(current: FirewallRule[], next: unknown[]): FirewallRule[] {
+  const kept = new Set(next.map(r => String((r as { id?: unknown } | null)?.id).toLowerCase()));
+
+  return current.filter(r => !r.is_locked && !kept.has(r.id.toLowerCase()));
 }
 
 function deployHint(firewall: Firewall): void {
@@ -143,7 +150,11 @@ const createCommand = new Command('create')
 A rule needs "direction" (inbound or outbound) and "protocol" (tcp, udp, icmp,
 any, gre or esp), and takes "name", "action" (allow or deny), "port" or
 "port_range_start"/"port_range_end", "source_ips" and "source_instance_ids".
-Traffic no rule allows is dropped.
+On a VPS, outbound traffic is allowed unless a rule denies it, and inbound is
+closed only for protocols that have an inbound allow rule (private network
+traffic stays open); add an inbound deny rule to close the rest. Databases,
+caches and queues accept inbound only what a rule allows. Allow rules do not
+limit the public URL of a Rapids container.
 
 Example:
   danube firewalls create --name web \\
@@ -174,19 +185,25 @@ const updateCommand = new Command('update')
   .option('--name <name>', 'New name')
   .option('--description <text>', 'New description')
   .option('--rules <json>', 'The new rule set: a JSON array, @path/to/file.json, or -')
+  .option('-f, --force', 'Skip confirmation')
+  .option('-y, --yes', 'Alias for --force')
   .addHelpText('after', `
---rules replaces every rule: a rule left out is removed, except locked ones.
+--rules replaces every rule: a rule left out (by its "id") is removed, except
+locked ones, and the command asks first (--force without a terminal).
 To change one rule, edit the listed set and send it back whole:
 
   danube --json firewalls get web | jq .data.rules > rules.json
   danube firewalls update web --rules @rules.json
   danube firewalls deploy web
 `)
-  .action(async (nameOrId: string, opts: { name?: string; description?: string; rules?: string }) => {
+  .action(async (nameOrId: string, opts: {
+    name?: string; description?: string; rules?: string; force?: boolean; yes?: boolean;
+  }) => {
     const body: Record<string, unknown> = {};
     if (opts.name !== undefined) body.name = opts.name;
     if (opts.description !== undefined) body.description = opts.description;
-    if (opts.rules !== undefined) body.rules = await parseRules(opts.rules);
+    const rules = opts.rules === undefined ? undefined : await parseRules(opts.rules);
+    if (rules !== undefined) body.rules = rules;
 
     if (Object.keys(body).length === 0) {
       throw new MissingFlagsError(['--name, --description or --rules'], { promptable: false });
@@ -194,6 +211,21 @@ To change one rule, edit the listed set and send it back whole:
 
     const api = await ApiClient.create();
     const found = await resolveForChange(api, nameOrId);
+
+    const removed = rules === undefined ? [] : removedRules(found.rules ?? [], rules);
+    if (removed.length > 0) {
+      const list = removed.map(r => `  ${r.name ?? r.id} (${r.direction} ${r.action} ${r.protocol} ${ports(r)})`).join('\n');
+      const proceed = await confirmDestruction(
+        `removing ${removed.length} rule(s) from firewall ${found.name}`,
+        `Update firewall ${found.name}? These rules are not in the new set and are removed:\n${list}\n`,
+        opts.force || opts.yes,
+      );
+      if (!proceed) {
+        console.log('Cancelled.');
+        return;
+      }
+    }
+
     const spinner = isJsonMode() ? null : ora('Updating firewall...').start();
     const { firewall } = await api.put<{ firewall: Firewall }>(`${BASE}/${found.id}`, body);
 
@@ -284,9 +316,15 @@ const detachCommand = withTargetOptions(new Command('detach')
     const firewall = await resolveForChange(api, nameOrId);
     const instance = await resolveResource<ResolvableResource>(api, target.listPath, target.kind, target.ref, { exact: true });
 
+    // The API answers a detach of something never attached with success.
+    const shown = (await api.get<{ firewall: Firewall }>(`${BASE}/${firewall.id}`)).firewall;
+    if (shown.attached_instances?.some(i => i.type === target.type && i.id === instance.id) === false) {
+      throw new ResourceNotFoundError(`Firewall ${firewall.name} is not attached to ${target.kind} ${instance.name}.`);
+    }
+
     const proceed = await confirmDestruction(
       `detaching firewall ${firewall.name}`,
-      `Detach firewall ${firewall.name} from ${target.kind} ${instance.name}? Its rules will no longer apply there.`,
+      `Detach firewall ${firewall.name} from ${target.kind} ${instance.name}? Its rules stop applying there.`,
       opts.force || opts.yes,
     );
     if (!proceed) {

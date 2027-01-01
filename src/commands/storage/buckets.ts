@@ -156,7 +156,7 @@ const getCommand = new Command('get')
       ['Size', formatBytes(b.size_bytes ?? 0)],
       ['Objects', String(b.object_count ?? 0)],
       ['Size Limit', b.size_limit_bytes ? formatBytes(b.size_limit_bytes) : 'none'],
-      ['Cost', `\u20AC${b.monthly_cost_dollars ?? '0.00'}/mo`],
+      ['Cost', `\u20AC${b.monthly_cost ?? b.monthly_cost_dollars ?? '0.00'}/mo`],
       ['Created', formatDate(b.created_at)],
     ];
 
@@ -289,7 +289,7 @@ const metricsShowCommand = new Command('show')
       lines.push(['Ingress  (24h)', m.ingress_human_24h ?? formatBytes(m.ingress_bytes_24h)]);
     }
     lines.push(
-      ['Monthly Cost', `\u20AC${m.monthly_cost_dollars ?? '0.00'}`],
+      ['Monthly Cost', `\u20AC${m.monthly_cost ?? m.monthly_cost_dollars ?? '0.00'}`],
       ['Last Synced', `${formatRelativeTime(m.last_sync_at ?? (m as { last_synced_at?: string | null }).last_synced_at ?? null)}    ${freshnessBadge(m.freshness)}`],
     );
 

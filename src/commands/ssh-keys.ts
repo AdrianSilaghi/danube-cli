@@ -17,7 +17,10 @@ const BASE = '/api/v1/ssh-keys';
 const resolveKey = (api: ApiClient, nameOrId: string): Promise<SshKey> =>
   resolveResource<SshKey>(api, BASE, 'SSH key', nameOrId, { exact: true });
 
-/** The public key from --public-key or --file; a private key never leaves the machine. */
+/** One line of `<type> <base64> [comment]`, for the key types the API takes. */
+const PUBLIC_KEY = /^(ssh-|ecdsa-sha2-|sk-)\S+[ \t]+[^\r\n]+$/;
+
+/** The public key from --public-key or --file; nothing else leaves the machine. */
 async function readPublicKey(opts: { publicKey?: string; file?: string }): Promise<string> {
   if (opts.publicKey !== undefined && opts.file !== undefined) {
     throw new UsageError('Give --public-key or --file, not both.');
@@ -27,11 +30,15 @@ async function readPublicKey(opts: { publicKey?: string; file?: string }): Promi
   if (opts.file !== undefined) key = await readInput(opts.file, { sizeHint: 'a public key is at most 8 KB.' });
   if (key === undefined) throw new MissingFlagsError(['--file or --public-key'], { promptable: false });
 
-  if (key.includes('PRIVATE KEY')) {
-    throw new UsageError('That is a private key, which was not sent. Give the public key (the .pub file).');
+  // An allow-list: private keys come in formats (PEM, PuTTY) no single marker covers.
+  const line = key.trim();
+  if (!PUBLIC_KEY.test(line)) {
+    throw new UsageError(
+      'That is not a public key (one line starting ssh-, ecdsa-sha2- or sk-), so it was not sent. Give the .pub file.',
+    );
   }
 
-  return key.trim();
+  return line;
 }
 
 const lsCommand = new Command('ls')

@@ -18,14 +18,17 @@ const NOT_ENABLED = '\nAnswers 404 when Kubernetes is not enabled for your accou
 const resolveCluster = (api: ApiClient, nameOrId: string, exact = true): Promise<KubernetesCluster> =>
   resolveResource<KubernetesCluster>(api, BASE, 'cluster', nameOrId, { exact });
 
-/** `--pool name:plan:count`, repeatable. */
-function collectPool(value: string, previous: Array<{ name: string; plan: string; count: number }> = []) {
+/**
+ * `--pool name:plan:count`. Parsed in the action, not by Commander: an option
+ * parser throws before `--json` takes effect.
+ */
+function parsePool(value: string): { name: string; plan: string; count: number } {
   const [name, plan, count, ...rest] = value.split(':');
   if (!name || !plan || !count || rest.length > 0) {
     throw new UsageError(`--pool takes <name>:<plan>:<count> (got "${value}").`);
   }
 
-  return [...previous, { name, plan, count: positiveInteger('--pool count', count) }];
+  return { name, plan, count: positiveInteger('--pool count', count) };
 }
 
 const lsCommand = new Command('ls')
@@ -92,7 +95,7 @@ const createCommand = new Command('create')
   .option('--k8s-version <version>', 'Kubernetes version, such as 1.35')
   .option('--plan <plan>', 'Worker plan of a single node pool (a dedicated VPS plan)')
   .option('--nodes <count>', 'Worker nodes in that pool')
-  .option('--pool <name:plan:count>', 'A node pool; repeat for more (instead of --plan and --nodes)', collectPool)
+  .option('--pool <name:plan:count>', 'A node pool; repeat for more (instead of --plan and --nodes)', (value: string, all: string[] = []) => [...all, value])
   .option('--ip-family <family>', 'IP family (default: ipv4)')
   .addHelpText('after', `
 Worker plans are the dedicated ones in \`danube vps create\`. The cluster is built
@@ -100,7 +103,7 @@ in the background: poll \`danube kubernetes get <name>\` until it is running.
 ${NOT_ENABLED}`)
   .action(async (opts: {
     name?: string; k8sVersion?: string; plan?: string; nodes?: string; ipFamily?: string;
-    pool?: Array<{ name: string; plan: string; count: number }>;
+    pool?: string[];
   }) => {
     if (opts.pool && (opts.plan !== undefined || opts.nodes !== undefined)) {
       throw new UsageError('Give --pool, or --plan with --nodes, not both.');
@@ -115,7 +118,7 @@ ${NOT_ENABLED}`)
 
     const body: Record<string, unknown> = { name: opts.name, k8s_version: opts.k8sVersion };
     if (opts.pool) {
-      body.pools = opts.pool;
+      body.pools = opts.pool.map(parsePool);
     } else {
       body.plan = opts.plan;
       body.nodes = positiveInteger('--nodes', opts.nodes!);
@@ -139,14 +142,33 @@ const scaleCommand = new Command('scale')
   .argument('<name-or-id>', 'Exact cluster name or ID')
   .option('--count <count>', 'Worker nodes the pool should have')
   .option('--pool <pool>', "Node pool name (default: the cluster's first pool)")
-  .action(async (nameOrId: string, opts: { count?: string; pool?: string }) => {
+  .option('-f, --force', 'Skip confirmation')
+  .option('-y, --yes', 'Alias for --force')
+  .addHelpText('after', '\nLowering the count drains and deletes nodes, so the command asks first.')
+  .action(async (nameOrId: string, opts: { count?: string; pool?: string; force?: boolean; yes?: boolean }) => {
     if (!opts.count) throw new MissingFlagsError(['--count'], { promptable: false });
 
-    const body: Record<string, unknown> = { count: positiveInteger('--count', opts.count) };
+    const count = positiveInteger('--count', opts.count);
+    const body: Record<string, unknown> = { count };
     if (opts.pool !== undefined) body.pool = opts.pool;
 
     const api = await ApiClient.create();
     const cluster = await resolveCluster(api, nameOrId);
+
+    // The API takes the first pool when none is named. An unknown name is its to refuse.
+    const target = opts.pool === undefined ? cluster.pools[0] : cluster.pools.find(p => p.name === opts.pool);
+    if (target !== undefined && count < target.count) {
+      const proceed = await confirmDestruction(
+        `scaling down node pool ${target.name}`,
+        `Scale pool ${target.name} of cluster ${cluster.name} from ${target.count} to ${count} nodes? The other ${target.count - count} are drained and deleted.`,
+        opts.force || opts.yes,
+      );
+      if (!proceed) {
+        console.log('Cancelled.');
+        return;
+      }
+    }
+
     const spinner = isJsonMode() ? null : ora('Scaling node pool...').start();
     const res = await api.post<{ pool: string; target_count: number }>(`${BASE}/${cluster.id}/scale`, body);
 

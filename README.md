@@ -754,12 +754,13 @@ danube pg create \
 | `danube firewalls ls` | List firewalls |
 | `danube firewalls get <name-or-id>` | Show rules and attached instances |
 | `danube firewalls create --name <n> [--description <text>] [--rules <json\|@file\|->]` | Create a firewall |
-| `danube firewalls update <name-or-id> [--name] [--description] [--rules]` | Update it; `--rules` replaces the whole set |
+| `danube firewalls update <name-or-id> [--name] [--description] [--rules]` | Update it; `--rules` replaces the whole set (asks before removing a rule) |
 | `danube firewalls rm <name-or-id>` | Delete it (detach it first) |
 | `danube firewalls attach <name-or-id> --vps <instance>` | Attach; or `--cache`, `--database`, `--queue`, `--rapids` |
 | `danube firewalls detach <name-or-id> --vps <instance>` | Detach (asks first) |
 | `danube firewalls deploy <name-or-id>` | Apply the rules to the attached instances |
 
+On a VPS, outbound traffic is allowed unless a rule denies it, and inbound is closed only for protocols that have an inbound allow rule (`danube firewalls create --help` says more).
 Changing rules does not change what is enforced until you deploy. Commands that change something take the exact name or ID.
 
 ```bash
@@ -792,7 +793,7 @@ SSH keys belong to your user, not to a project.
 | `danube k8s get <name-or-id>` | Show a cluster and its node pools |
 | `danube k8s create --name <n> --k8s-version <v> --plan <p> --nodes <count>` | Create a cluster with one node pool |
 | `danube k8s create --name <n> --k8s-version <v> --pool <name:plan:count> ...` | Create a cluster with several pools |
-| `danube k8s scale <name-or-id> --count <n> [--pool <pool>]` | Set a pool's worker count |
+| `danube k8s scale <name-or-id> --count <n> [--pool <pool>]` | Set a pool's worker count (asks before scaling down) |
 | `danube k8s pools add <name-or-id> --name <n> --plan <p> --count <n>` | Add a node pool |
 | `danube k8s pools rm <name-or-id> <pool>` | Drain and remove a node pool |
 | `danube k8s rm <name-or-id>` | Delete a cluster and all its nodes |

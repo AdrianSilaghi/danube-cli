@@ -79,7 +79,7 @@ const lsCommand = new Command('ls')
           q.resource_profile ?? '-',
           q.version ?? '-',
           q.endpoint ?? '-',
-          `€${q.monthly_cost_dollars ?? '-'}/mo`,
+          `€${q.monthly_cost ?? q.monthly_cost_dollars ?? '-'}/mo`,
           formatDate(q.created_at),
         ]),
       ),
