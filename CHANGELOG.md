@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.13.0
+
+### Changed
+
+- `danube auth` now asks for a code shown in your browser. Earlier versions can no longer sign in this way: upgrade, or use `danube login`.
+- `danube auth` needs a terminal. In scripts and CI, use `DANUBE_TOKEN` or `danube login --token`.
+
 ## 1.12.1
 
 ### Fixed
