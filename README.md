@@ -42,6 +42,8 @@ danube auth
 
 Opens your browser to log in and authorize the CLI. The browser then shows a one-time code: paste it into the terminal to finish. The code works once, for 5 minutes; do not share it. `danube auth` needs a terminal to paste into, so in scripts and CI use `DANUBE_TOKEN` or `danube login --token`.
 
+The token does not expire unless you ask: `danube auth --expires-in-days 90` (1 to 3650). Once it has expired, run `danube auth` again.
+
 ### Token Auth
 
 ```bash

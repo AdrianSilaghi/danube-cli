@@ -56,7 +56,11 @@ describe('auth command', () => {
     globalThis.fetch = fetchMock as never;
   };
 
-  const run = () => authCommand.parseAsync(['node', 'test']);
+  const run = (...args: string[]) => {
+    // commander keeps option values between parses of one command.
+    authCommand.setOptionValue('expiresInDays', undefined);
+    return authCommand.parseAsync(['node', 'test', ...args]);
+  };
 
   beforeEach(() => {
     consoleLogSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -150,6 +154,28 @@ describe('auth command', () => {
 
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Could not reach DanubeData'));
     expect(mockWriteConfig).not.toHaveBeenCalled();
+  });
+
+  it('asks for a token that expires, and says when', async () => {
+    serve(reply(200, { token: 'test-token', expires_at: '2027-04-01T00:00:00+00:00' }));
+
+    await run('--expires-in-days', '90');
+
+    expect(JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string)).toMatchObject({ expires_in_days: 90 });
+    expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('expires'));
+  });
+
+  it('warns when the server set no expiry although one was asked for', async () => {
+    await run('--expires-in-days', '90');
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('does not expire'));
+    expect(mockWriteConfig).toHaveBeenCalled();
+  });
+
+  it.each(['0', '3651', '30d', '1.5'])('refuses %s days before the browser opens', async (days) => {
+    await expect(run('--expires-in-days', days)).rejects.toThrow('--expires-in-days');
+
+    expect(mockSpawn).not.toHaveBeenCalled();
   });
 
   it('opens no browser without a terminal to paste into', async () => {
