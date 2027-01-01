@@ -1,5 +1,5 @@
 import { getApiBase, readConfig, getToken, getTeamId } from './config.js';
-import { ApiError, NotAuthenticatedError } from './errors.js';
+import { ApiError, NotAuthenticatedError, UsageError } from './errors.js';
 import { getProjectOverride } from './project-context.js';
 import { getCurrentVersion } from './version.js';
 
@@ -59,6 +59,12 @@ export class ApiClient {
     extraHeaders?: Record<string, string>,
     asText = false,
   ): Promise<T> {
+    // fetch resolves "." and ".." segments (as %2e and behind a backslash too), so such a name would reach another route.
+    const route = path.replace(/[\t\n\r]|[\x00-\x20]+$/g, '').split(/[?#]/)[0]!;
+    if (route.split(/[/\\]/).some((segment) => /^(\.|%2e){1,2}$/i.test(segment))) {
+      throw new UsageError('"." and ".." cannot be used as a name or ID.');
+    }
+
     const url = `${this.baseUrl}${path}`;
     const headers: Record<string, string> = {
       'Accept': asText ? 'text/plain, application/json' : 'application/json',

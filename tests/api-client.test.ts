@@ -433,6 +433,19 @@ describe('ApiClient', () => {
     });
   });
 
+  it('sends nothing when a path segment is "." or "..", which fetch would resolve to another route', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, status: 204 });
+    const client = new ApiClient('tok', 'https://api.test');
+
+    for (const name of ['.', '..', '%2E%2e', 'a/..', '..\\', '.\t.', '.. ', '..?x']) {
+      await expect(client.delete(`/api/v1/kubernetes/k/pools/${name}`), JSON.stringify(name)).rejects.toThrow('cannot be used');
+    }
+    expect(fetch).not.toHaveBeenCalled();
+
+    await client.delete('/api/v1/kubernetes/k/pools/..a?path=..');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('unwraps the cause of undici fetch failures', async () => {
     const cause = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:9'), { code: 'ECONNREFUSED' });
     globalThis.fetch = vi.fn().mockRejectedValue(Object.assign(new TypeError('fetch failed'), { cause }));
