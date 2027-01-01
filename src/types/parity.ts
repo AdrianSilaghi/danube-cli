@@ -46,6 +46,9 @@ import type {
   SshKey,
   KafkaUser,
   SchemaRegistry,
+  Firewall,
+  KubernetesCluster,
+  VpsVolume,
 } from './api.js';
 
 type Json<T> = T extends { content: { 'application/json': infer B } } ? B : never;
@@ -487,3 +490,18 @@ type _kafkaUserCreate = Satisfies<{ data: KafkaUser }, KafkaUserCreate>;
 type _kafkaUserRotate = Satisfies<{ data: KafkaUser }, KafkaUserRotate>;
 type _schemaRegistryShow = Satisfies<{ data: SchemaRegistry }, SchemaRegistryShow>;
 type _schemaRegistryEnable = Satisfies<{ data: SchemaRegistry }, SchemaRegistryEnable>;
+
+/**
+ * `danube firewalls`, `kubernetes` and `volumes`.
+ *
+ * `rules` and `attached_instances` are left out: the spec types their items as
+ * bare objects. `generated.d.ts` predates node pools and private networks, so
+ * neither is checked until the types are next generated.
+ */
+type FirewallList = Json<paths['/firewalls']['get']['responses'][200]>;
+type ClusterShow = Json<paths['/kubernetes/{cluster}']['get']['responses'][200]>;
+type VolumeList = Json<paths['/volumes']['get']['responses'][200]>;
+
+type _firewallList = Satisfies<{ data: Omit<Firewall, 'rules' | 'attached_instances'>[]; pagination: Pagination }, FirewallList>;
+type _clusterShow = Satisfies<{ data: Omit<KubernetesCluster, 'pools'> }, ClusterShow>;
+type _volumeList = Satisfies<{ data: VpsVolume[]; pagination: Pagination }, VolumeList>;

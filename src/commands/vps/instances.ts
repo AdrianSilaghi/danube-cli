@@ -120,7 +120,7 @@ export const lsCommand = new Command('ls')
       `${v.cpu_cores} ${v.cpu_allocation_type}${v.cpu_platform ? ` ${v.cpu_platform}` : ''}`,
       `${v.memory_size_gb}GB`,
       `${v.storage_size_gb}GB`,
-      `\u20AC${v.monthly_cost_dollars}/mo`,
+      `\u20AC${v.monthly_cost ?? v.monthly_cost_dollars}/mo`,
       formatDate(v.created_at),
     ]);
 
@@ -319,7 +319,7 @@ export const getCommand = new Command('get')
       ['Internal DNS', res.connection_info.internal_fqdn ?? '-'],
       ['SSH', sshCmd],
       ['VNC', v.vnc_access_url || '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? v.monthly_cost_dollars}/mo`],
+      ['Cost', `\u20AC${res.monthly_cost ?? v.monthly_cost ?? v.monthly_cost_dollars}/mo`],
       ['Created', formatDate(v.created_at)],
       ['Deployed', v.deployed_at ? formatDate(v.deployed_at) : '-'],
     ];

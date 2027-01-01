@@ -37,7 +37,7 @@ export const lsCommand = new Command('ls')
       c.resource_profile ?? '-',
       `${(c.memory_size_mb / 1024).toFixed(2)} GB`,
       c.endpoint ?? '-',
-      `\u20AC${c.monthly_cost_dollars}/mo`,
+      `\u20AC${c.monthly_cost ?? c.monthly_cost_dollars}/mo`,
       formatDate(c.created_at),
     ]);
 
@@ -144,7 +144,7 @@ export const getCommand = new Command('get')
       ['Endpoint', c.endpoint ?? '-'],
       ['Port', c.port !== null ? String(c.port) : '-'],
       ['Connection', res.connection_info ?? '-'],
-      ['Cost', `\u20AC${res.monthly_cost ?? c.monthly_cost_dollars}/mo`],
+      ['Cost', `\u20AC${res.monthly_cost ?? c.monthly_cost ?? c.monthly_cost_dollars}/mo`],
       ['Created', formatDate(c.created_at)],
       ['Deployed', c.deployed_at ? formatDate(c.deployed_at) : '-'],
     ];

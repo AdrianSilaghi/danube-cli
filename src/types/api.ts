@@ -199,6 +199,8 @@ export interface StorageBucket {
   object_count: number | null;
   size_limit_bytes: number | null;
   monthly_cost_cents: number | null;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: number;
   created_at: string;
   updated_at: string;
@@ -302,6 +304,8 @@ export interface StorageMetrics {
   ingress_bytes_24h?: number | null;
   ingress_human_24h?: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string;
   freshness?: 'fresh' | 'lagging' | 'stale' | 'never';
   last_sync_at: string | null;
@@ -380,6 +384,8 @@ export interface VpsInstance {
   ipv6_address: string | null;
   vnc_access_url: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: number;
   deployed_at: string | null;
   created_at: string;
@@ -474,6 +480,8 @@ export interface CacheInstance {
   endpoint: string | null;
   port: number | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
   deployed_at: string | null;
   created_at: string;
@@ -550,6 +558,8 @@ export interface DatabaseInstance {
   port: number | null;
   username: string | null;
   monthly_cost_cents: number;
+  /** Absent on servers that only send `monthly_cost_dollars`. */
+  monthly_cost?: number | string;
   monthly_cost_dollars: string | number;
   deployed_at: string | null;
   created_at: string;
@@ -1093,4 +1103,93 @@ export interface SchemaRegistry {
   password: string | null;
   monthly_price_cents: number;
   enabled_at: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Firewalls, Kubernetes, private networks, block volumes
+// ---------------------------------------------------------------------------
+
+export interface FirewallRule {
+  id: string;
+  name: string | null;
+  action: string;
+  direction: string;
+  protocol: string;
+  /** Null when the rule uses a port range, or applies to every port. */
+  port: number | null;
+  port_range_start: number | null;
+  port_range_end: number | null;
+  source_ips: string[] | null;
+  source_instance_ids: Array<{ id: string; type: string | null }> | null;
+  /** Platform policy: an update keeps the rule whatever it sends. */
+  is_locked: boolean;
+}
+
+export interface Firewall {
+  id: string;
+  name: string;
+  description: string | null;
+  status: string;
+  /** The default firewall of an instance: it cannot be attached, detached or deleted by hand. */
+  is_system: boolean;
+  default_action: string;
+  rules?: FirewallRule[];
+  /** Only when one firewall is read. */
+  attached_instances?: Array<{ id: string; type: string }>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface KubernetesCluster {
+  id: string;
+  name: string;
+  short_id: string;
+  status: string;
+  k8s_version: string;
+  ip_family: string;
+  service_cidr: string;
+  endpoint: string;
+  node_count: number;
+  pools: Array<{ name: string; plan: string; count: number; status: string }>;
+  created_at: string;
+}
+
+export interface PrivateNetworkAttachment {
+  id: string;
+  private_network_id: string;
+  vps_instance_id: string;
+  private_ip: string;
+  mac_address: string;
+  status: string;
+  error_message: string | null;
+  vps_instance?: { id: string; name: string; status: string; deleted: boolean } | null;
+}
+
+export interface PrivateNetwork {
+  id: string;
+  name: string;
+  description: string | null;
+  ip_range: string;
+  status: string;
+  error_message: string | null;
+  /** Only in the list. */
+  attachments_count?: number;
+  /** Only when one network is read, as `attachments` is. */
+  cluster_nodes_count?: number;
+  attachments?: PrivateNetworkAttachment[];
+  created_at: string | null;
+}
+
+/** `VpsVolumeResource`: a block volume of a VPS. */
+export interface VpsVolume {
+  id: string;
+  name: string;
+  status: string;
+  size_gb: number;
+  monthly_cost_cents: number;
+  failure_reason: string | null;
+  vps_instance_id: string;
+  /** Not in the listing of one instance's volumes. */
+  vps_instance?: { id: string; name: string };
+  created_at: string | null;
 }

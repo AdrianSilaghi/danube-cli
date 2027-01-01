@@ -747,6 +747,83 @@ danube pg create \
   --locked maxmemory-policy
 ```
 
+### Firewalls (`danube firewalls`)
+
+| Command | Description |
+|---|---|
+| `danube firewalls ls` | List firewalls |
+| `danube firewalls get <name-or-id>` | Show rules and attached instances |
+| `danube firewalls create --name <n> [--description <text>] [--rules <json\|@file\|->]` | Create a firewall |
+| `danube firewalls update <name-or-id> [--name] [--description] [--rules]` | Update it; `--rules` replaces the whole set (asks before removing a rule) |
+| `danube firewalls rm <name-or-id>` | Delete it (detach it first) |
+| `danube firewalls attach <name-or-id> --vps <instance>` | Attach; or `--cache`, `--database`, `--queue`, `--rapids` |
+| `danube firewalls detach <name-or-id> --vps <instance>` | Detach (asks first) |
+| `danube firewalls deploy <name-or-id>` | Apply the rules to the attached instances |
+
+On a VPS, outbound traffic is allowed unless a rule denies it. Inbound is closed only for the protocols, and the address family (IPv4 or IPv6), that an inbound allow rule covers, so an allow from an IPv4 source leaves IPv6 open (`danube firewalls create --help` says more).
+Changing rules does not change what is enforced until you deploy. Commands that change something take the exact name or ID.
+
+```bash
+danube firewalls create --name web \
+  --rules '[{"name":"https","direction":"inbound","protocol":"tcp","port":443,"source_ips":["0.0.0.0/0"]}]'
+danube firewalls attach web --vps web-1
+
+# Change one rule: edit the listed set and send it back whole
+danube --json firewalls get web | jq .data.rules > rules.json
+danube firewalls update web --rules @rules.json
+danube firewalls deploy web
+```
+
+### SSH Keys (`danube ssh-keys`)
+
+SSH keys belong to your user, not to a project.
+
+| Command | Description |
+|---|---|
+| `danube ssh-keys ls` | List your keys |
+| `danube ssh-keys get <name-or-id>` | Show a key and its public key |
+| `danube ssh-keys create --name <n> --file ~/.ssh/id_ed25519.pub [--default]` | Add a public key (or `--public-key <key>`, or `--file -`) |
+| `danube ssh-keys rm <name-or-id>` | Delete a key |
+
+### Kubernetes (`danube kubernetes` / `danube k8s`)
+
+| Command | Description |
+|---|---|
+| `danube k8s ls` | List clusters |
+| `danube k8s get <name-or-id>` | Show a cluster and its node pools |
+| `danube k8s create --name <n> --k8s-version <v> --plan <p> --nodes <count>` | Create a cluster with one node pool |
+| `danube k8s create --name <n> --k8s-version <v> --pool <name:plan:count> ...` | Create a cluster with several pools |
+| `danube k8s scale <name-or-id> --count <n> [--pool <pool>]` | Set a pool's worker count (asks before scaling down) |
+| `danube k8s pools add <name-or-id> --name <n> --plan <p> --count <n>` | Add a node pool |
+| `danube k8s pools rm <name-or-id> <pool>` | Drain and remove a node pool |
+| `danube k8s rm <name-or-id>` | Delete a cluster and all its nodes |
+
+Worker plans are dedicated-CPU plans. Download the kubeconfig from the cluster's page in the web console.
+
+### Volumes (`danube volumes`)
+
+Block volumes of VPS instances. A volume name is unique per VPS, so add `--vps <name-or-id>` when several share it.
+
+| Command | Description |
+|---|---|
+| `danube volumes ls [--vps <name-or-id>]` | List volumes |
+| `danube volumes get <name-or-id>` | Show a volume |
+| `danube volumes create <vps> --name <n> --size <gb>` | Create a volume (10 to 500 GB) and attach it |
+| `danube volumes update <name-or-id> --size <gb>` | Make it larger (alias `resize`; it cannot shrink) |
+| `danube volumes rm <name-or-id>` | Delete it and all its data (there is no detach) |
+
+### Private Networks (`danube networks` / `danube private-networks`)
+
+| Command | Description |
+|---|---|
+| `danube networks ls` | List networks |
+| `danube networks get <name-or-id>` | Show a network and the VPS instances on it |
+| `danube networks create --name <n> --ip-range 10.0.0.0/24` | Create a network |
+| `danube networks rm <name-or-id>` | Delete it (detach every VPS first) |
+| `danube networks attach <network> <vps> [--ip <address>]` | Attach a VPS |
+| `danube networks detach <network> <vps>` | Detach a VPS (asks first) |
+| `danube networks retry <network> <vps>` | Retry a waiting attachment |
+
 ### Static Sites (`danube pages`)
 
 | Command | Description |

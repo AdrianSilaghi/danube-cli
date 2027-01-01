@@ -2,8 +2,9 @@ import type { ApiClient } from './api-client.js';
 import { fetchAllPages } from './paginate.js';
 import { ResourceNotFoundError, UsageError } from './errors.js';
 
-export interface ResolvableResource {
-  id: string;
+/** `Id` is a number for SSH keys and a UUID for everything else. */
+export interface ResolvableResource<Id extends string | number = string> {
+  id: Id;
   name?: string | null;
   slug?: string | null;
 }
@@ -19,7 +20,7 @@ export interface ResolveOptions {
   exact?: boolean;
 }
 
-function pick<T extends ResolvableResource>(
+function pick<T extends ResolvableResource<string | number>>(
   items: T[],
   total: number,
   kind: string,
@@ -27,7 +28,7 @@ function pick<T extends ResolvableResource>(
   exact: boolean,
 ): T {
   const matches = items.filter(
-    (r) => r.name === nameOrId || r.slug === nameOrId || r.id === nameOrId || (!exact && r.id.startsWith(nameOrId)),
+    (r) => r.name === nameOrId || r.slug === nameOrId || String(r.id) === nameOrId || (!exact && String(r.id).startsWith(nameOrId)),
   );
 
   if (matches.length === 0) {
@@ -38,7 +39,7 @@ function pick<T extends ResolvableResource>(
   }
 
   if (matches.length > 1) {
-    const exactMatches = matches.filter((r) => r.name === nameOrId || r.slug === nameOrId || r.id === nameOrId);
+    const exactMatches = matches.filter((r) => r.name === nameOrId || r.slug === nameOrId || String(r.id) === nameOrId);
     if (exactMatches.length === 1) return exactMatches[0]!;
 
     const candidates = matches.map((r) => `  ${r.id}  ${r.name ?? ''}`).join('\n');
@@ -58,7 +59,7 @@ function pick<T extends ResolvableResource>(
  * order asked, and naming a resource twice returns it twice — whether that is
  * a mistake is for the caller to say.
  */
-export async function resolveResources<T extends ResolvableResource>(
+export async function resolveResources<T extends ResolvableResource<string | number>>(
   api: ApiClient,
   listPath: string,
   kind: string,
@@ -76,7 +77,7 @@ export async function resolveResources<T extends ResolvableResource>(
   return refs.map((ref) => pick(items, total, kind, ref, options.exact === true));
 }
 
-export async function resolveResource<T extends ResolvableResource>(
+export async function resolveResource<T extends ResolvableResource<string | number>>(
   api: ApiClient,
   listPath: string,
   kind: string,

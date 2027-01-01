@@ -10,6 +10,7 @@ export interface QueueInstance {
   version?: string | null;
   datacenter?: string | null;
   endpoint?: string | null;
+  monthly_cost?: number | string | null;
   monthly_cost_dollars?: number | string | null;
   created_at: string;
 }
