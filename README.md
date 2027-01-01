@@ -16,9 +16,11 @@ merge.
 ## Quick Start
 
 ```bash
-# Authenticate via browser
+# Authenticate via browser: run this on its own, then paste the code it asks for
 danube auth
+```
 
+```bash
 # List your VPS instances
 danube vps ls
 

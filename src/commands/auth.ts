@@ -9,6 +9,9 @@ import { canPrompt } from '../lib/interactive.js';
 import { getCurrentVersion } from '../lib/version.js';
 import type { User } from '../types/api.js';
 
+/** The shape of the code the browser shows. */
+const CODE_PATTERN = /^[A-Za-z0-9]{20}$/;
+
 function openBrowser(url: string): void {
   const [cmd, args] =
     process.platform === 'darwin' ? ['open', [url]] as const :
@@ -65,7 +68,13 @@ export const authCommand = new Command('auth')
 
     openBrowser(authorizeUrl);
 
-    const code = (await input({ message: 'Paste the code from your browser:', required: true })).trim();
+    // Anything else is asked again, and never sent: a pasted link, or the next line of a
+    // pasted script in a shell that hands its lines over one by one.
+    const code = (await input({
+      message: 'Paste the code from your browser:',
+      validate: (value) => CODE_PATTERN.test(value.trim()) || 'That is not the code. Paste the 20 characters shown in your browser.',
+      theme: { validationFailureMode: 'clear' },
+    })).trim();
 
     try {
       const token = await exchangeCode(consoleBase, code, verifier);
@@ -92,8 +101,9 @@ export const authCommand = new Command('auth')
       console.log(chalk.green(`\nAuthenticated as ${chalk.bold(user.name)} (${user.email})`));
     } catch (err) {
       if (err instanceof ApiError) throw err;
-      if ((err as NodeJS.ErrnoException).code === 'ECONNREFUSED') {
-        console.error(chalk.red('Failed to connect to DanubeData API.'));
+      // What fetch throws when no answer arrives at all.
+      if (err instanceof TypeError) {
+        console.error(chalk.red('Could not reach DanubeData. Run `danube auth` again.'));
         process.exit(1);
       }
       throw err;

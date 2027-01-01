@@ -128,6 +128,30 @@ describe('auth command', () => {
     expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('status 502'));
   });
 
+  it('asks again for anything that is not a code', async () => {
+    await run();
+
+    const { validate } = mockInput.mock.calls[0]![0] as { validate: (value: string) => boolean | string };
+    expect(validate('  Ab3dEf6hIj9kLm2nOp5q  ')).toBe(true);
+    for (const pasted of ['', 'danube whoami', 'https://console.danubedata.ro/cli/authorize?challenge=abc', 'Ab3dEf6hIj9kLm2nOp5']) {
+      expect(validate(pasted)).toContain('not the code');
+    }
+  });
+
+  it.each([
+    ['the exchange', '/cli/token'],
+    ['the token check', '/api/user'],
+  ])('says DanubeData cannot be reached when %s gets no answer', async (_name, path) => {
+    fetchMock = vi.fn().mockImplementation((url: string) =>
+      url.endsWith(path) ? Promise.reject(new TypeError('fetch failed')) : Promise.resolve(reply(200, { token: 'test-token' })));
+    globalThis.fetch = fetchMock as never;
+
+    await expect(run()).rejects.toEqual(new ExitError(1));
+
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('Could not reach DanubeData'));
+    expect(mockWriteConfig).not.toHaveBeenCalled();
+  });
+
   it('opens no browser without a terminal to paste into', async () => {
     mockCanPrompt.mockReturnValue(false);
 
