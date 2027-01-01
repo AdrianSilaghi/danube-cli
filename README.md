@@ -760,7 +760,7 @@ danube pg create \
 | `danube firewalls detach <name-or-id> --vps <instance>` | Detach (asks first) |
 | `danube firewalls deploy <name-or-id>` | Apply the rules to the attached instances |
 
-On a VPS, outbound traffic is allowed unless a rule denies it, and inbound is closed only for protocols that have an inbound allow rule (`danube firewalls create --help` says more).
+On a VPS, outbound traffic is allowed unless a rule denies it. Inbound is closed only for the protocols, and the address family (IPv4 or IPv6), that an inbound allow rule covers, so an allow from an IPv4 source leaves IPv6 open (`danube firewalls create --help` says more).
 Changing rules does not change what is enforced until you deploy. Commands that change something take the exact name or ID.
 
 ```bash

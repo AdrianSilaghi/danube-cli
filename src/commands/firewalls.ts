@@ -150,11 +150,13 @@ const createCommand = new Command('create')
 A rule needs "direction" (inbound or outbound) and "protocol" (tcp, udp, icmp,
 any, gre or esp), and takes "name", "action" (allow or deny), "port" or
 "port_range_start"/"port_range_end", "source_ips" and "source_instance_ids".
-On a VPS, outbound traffic is allowed unless a rule denies it, and inbound is
-closed only for protocols that have an inbound allow rule (private network
-traffic stays open); add an inbound deny rule to close the rest. Databases,
-caches and queues accept inbound only what a rule allows. Allow rules do not
-limit the public URL of a Rapids container.
+On a VPS, outbound traffic is allowed unless a rule denies it. Inbound is closed
+only for the protocols, and the address family (IPv4 or IPv6), that an inbound
+allow rule covers: an allow from an IPv4 source leaves IPv6 open, although a lone
+0.0.0.0/0 or ::/0 covers both. Private network traffic stays open. To close the
+rest, add an inbound deny rule with no source_ips; it closes private network
+traffic too. Databases, caches and queues accept inbound only what a rule allows.
+Allow rules do not limit the public URL of a Rapids container.
 
 Example:
   danube firewalls create --name web \\

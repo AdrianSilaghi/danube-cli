@@ -150,13 +150,15 @@ const scaleCommand = new Command('scale')
 
     const count = positiveInteger('--count', opts.count);
     const body: Record<string, unknown> = { count };
-    if (opts.pool !== undefined) body.pool = opts.pool;
+    // The API trims input, so match the pool it will actually scale.
+    const pool = opts.pool?.trim();
+    if (pool !== undefined) body.pool = pool;
 
     const api = await ApiClient.create();
     const cluster = await resolveCluster(api, nameOrId);
 
     // The API takes the first pool when none is named. An unknown name is its to refuse.
-    const target = opts.pool === undefined ? cluster.pools[0] : cluster.pools.find(p => p.name === opts.pool);
+    const target = pool === undefined ? cluster.pools[0] : cluster.pools.find(p => p.name === pool);
     if (target !== undefined && count < target.count) {
       const proceed = await confirmDestruction(
         `scaling down node pool ${target.name}`,

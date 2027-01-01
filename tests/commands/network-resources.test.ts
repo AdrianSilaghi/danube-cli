@@ -290,6 +290,9 @@ describe('network resource commands', () => {
 
       // No --pool: the first pool, which has 2 nodes.
       await expect(run(kubernetesCommand, 'scale', 'prod', '--count', '1')).rejects.toThrow(ConfirmationRequiredError);
+      // The API trims the name, so a stray space must not skip the question.
+      await expect(run(kubernetesCommand, 'scale', 'prod', '--count', '1', '--pool', 'default \r')).rejects.toThrow(ConfirmationRequiredError);
+      expect(mockPost).not.toHaveBeenCalled();
 
       interactive(true);
       mockConfirm.mockResolvedValue(false);
