@@ -6,6 +6,7 @@ import chalk from 'chalk';
 import { writeConfig, getApiBase } from '../lib/config.js';
 import { ApiError, UsageError } from '../lib/errors.js';
 import { canPrompt } from '../lib/interactive.js';
+import { formatDate } from '../lib/output.js';
 import { getCurrentVersion } from '../lib/version.js';
 import type { User } from '../types/api.js';
 
@@ -25,8 +26,24 @@ function openBrowser(url: string): void {
   child.unref();
 }
 
+/** The longest life the console gives a token. */
+const MAX_EXPIRY_DAYS = 3650;
+
+function parseExpiryDays(value: string): number {
+  const days = /^\d+$/.test(value) ? Number(value) : 0;
+  if (days < 1 || days > MAX_EXPIRY_DAYS) {
+    throw new UsageError(`--expires-in-days takes a whole number of days from 1 to ${MAX_EXPIRY_DAYS}.`);
+  }
+  return days;
+}
+
 /** Trade the code shown in the browser, plus this run's verifier, for an API token. */
-async function exchangeCode(consoleBase: string, code: string, verifier: string): Promise<string> {
+async function exchangeCode(
+  consoleBase: string,
+  code: string,
+  verifier: string,
+  expiresInDays?: number,
+): Promise<{ token: string; expiresAt?: string }> {
   const res = await fetch(`${consoleBase}/cli/token`, {
     method: 'POST',
     headers: {
@@ -34,22 +51,25 @@ async function exchangeCode(consoleBase: string, code: string, verifier: string)
       'Content-Type': 'application/json',
       'User-Agent': `DanubeCLI/${getCurrentVersion()}`,
     },
-    body: JSON.stringify({ code, verifier }),
+    body: JSON.stringify({ code, verifier, expires_in_days: expiresInDays }),
   });
 
-  const data = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
+  const data = (await res.json().catch(() => ({}))) as { token?: string; expires_at?: string | null; message?: string };
 
   if (!res.ok || !data.token) {
     console.error(chalk.red(data.message ?? `Sign-in failed with status ${res.status}. Run \`danube auth\` again.`));
     process.exit(1);
   }
 
-  return data.token;
+  return { token: data.token, expiresAt: data.expires_at ?? undefined };
 }
 
 export const authCommand = new Command('auth')
   .description('Authenticate with DanubeData via browser')
-  .action(async () => {
+  .option('--expires-in-days <days>', 'Make the token stop working after this many days (default: it does not expire)')
+  .action(async (opts: { expiresInDays?: string }) => {
+    const expiresInDays = opts.expiresInDays === undefined ? undefined : parseExpiryDays(opts.expiresInDays);
+
     // Checked before the browser opens: there would be nowhere to paste the code.
     if (!canPrompt()) {
       throw new UsageError('`danube auth` needs a terminal to paste a code into. Use DANUBE_TOKEN or `danube login --token`.');
@@ -77,7 +97,7 @@ export const authCommand = new Command('auth')
     })).trim();
 
     try {
-      const token = await exchangeCode(consoleBase, code, verifier);
+      const { token, expiresAt } = await exchangeCode(consoleBase, code, verifier, expiresInDays);
 
       // Validate the token
       const res = await fetch(`${apiBase}/api/user`, {
@@ -99,6 +119,11 @@ export const authCommand = new Command('auth')
       await writeConfig({ token, apiBase });
 
       console.log(chalk.green(`\nAuthenticated as ${chalk.bold(user.name)} (${user.email})`));
+      if (expiresAt) {
+        console.log(`The token expires on ${formatDate(expiresAt)}.`);
+      } else if (expiresInDays !== undefined) {
+        console.error(chalk.yellow('Warning: the server set no expiry, so this token does not expire. If that is not what you want, delete it in the console under Security, API tokens.'));
+      }
     } catch (err) {
       if (err instanceof ApiError) throw err;
       // What fetch throws when no answer arrives at all.

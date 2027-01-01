@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `danube auth --expires-in-days <days>` makes the token it creates stop working after that many days. Without it the token does not expire, as before.
+
 ## 1.14.0
 
 ### New
