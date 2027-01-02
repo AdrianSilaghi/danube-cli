@@ -209,6 +209,20 @@ describe('database instances', () => {
       expect(mockDelete).toHaveBeenCalledWith('/api/v1/database/db-1');
     });
 
+    it('--permanent asks the server to erase at once', async () => {
+      mockGet.mockResolvedValueOnce({ data: [makeDatabase({ id: 'db-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'destroying' });
+      await rmCommand.parseAsync(['node', 'test', 'db-1', '--force', '--permanent']);
+      expect(mockDelete).toHaveBeenCalledWith('/api/v1/database/db-1?permanent=true');
+    });
+
+    it('says how to restore a delete the server held', async () => {
+      mockGet.mockResolvedValueOnce({ data: [makeDatabase({ id: 'db-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'scheduled', delete_after: '2099-01-04T18:20:00+00:00' });
+      await rmCommand.parseAsync(['node', 'test', 'db-1', '--force']);
+      expect(consoleLogSpy).toHaveBeenCalledWith('Restore it until then with: danube database restore db-1');
+    });
+
     it('cancels when confirm returns false', async () => {
       mockGet.mockResolvedValueOnce({ data: [makeDatabase({ id: 'db-1' })] });
       mockConfirm.mockResolvedValue(false);
