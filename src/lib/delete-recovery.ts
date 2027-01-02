@@ -65,9 +65,9 @@ export function createRestoreCommand(target: { noun: string; kind: string; listP
       const resource = await resolveResource<ResolvableResource & { delete_after?: string | null }>(api, target.listPath, target.kind, nameOrId, { exact: true });
       const spinner = isJsonMode() ? null : ora('Restoring...').start();
 
-      let response: { message: string; status: string };
+      let response: { message: string; status: string; restored?: boolean };
       try {
-        response = await api.post<{ message: string; status: string }>(`${target.listPath}/${resource.id}/restore-deleted`);
+        response = await api.post<typeof response>(`${target.listPath}/${resource.id}/restore-deleted`);
       } catch (error) {
         spinner?.fail('Nothing was restored');
         if (error instanceof ApiError && error.statusCode === 404) {
@@ -78,8 +78,9 @@ export function createRestoreCommand(target: { noun: string; kind: string; listP
         throw error;
       }
 
-      // The server answers 200 for a resource that was never deleted, and its message says "restored".
-      const nothing = resource.delete_after
+      // A resource that was not deleted answers 200 too. An older server does not say which it was, and its
+      // message claims "restored", so the listing has to do: it may be behind a delete made just before.
+      const nothing = (response.restored ?? Boolean(resource.delete_after))
         ? null
         : `${resource.name ?? resource.id} was not deleted, so there was nothing to take back. `
           + `To bring back data from a snapshot: ${nextCommand(`${target.kind.toLowerCase()} snapshots restore <snapshot-id>`)}`;

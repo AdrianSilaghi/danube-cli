@@ -58,6 +58,20 @@ describe('delete recovery', () => {
     expect(info).toHaveBeenCalledWith(expect.stringContaining('danube database snapshots restore <snapshot-id>'));
   });
 
+  it('restore believes the server over a listing that is behind', async () => {
+    mockGet.mockResolvedValue(listed({ delete_after: null }));
+    mockPost.mockResolvedValue({ message: 'Database instance restored.', status: 'stopped', restored: true });
+    await restore('one');
+    expect(succeed).toHaveBeenCalledWith('Database instance restored.');
+    expect(info).not.toHaveBeenCalled();
+
+    mockGet.mockResolvedValue(page);
+    mockPost.mockResolvedValue({ message: 'It is not deleted.', status: 'running', restored: false });
+    await restore('one');
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('one was not deleted'));
+    expect(succeed).toHaveBeenCalledTimes(1);
+  });
+
   it('restore --json puts that in meta.warnings', async () => {
     setJsonMode(true);
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
