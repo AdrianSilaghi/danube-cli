@@ -5,6 +5,7 @@ import { ApiClient } from './api-client.js';
 import { ApiError } from './errors.js';
 import { isJsonMode, jsonOutput } from './json-mode.js';
 import { formatDate, statusColor } from './output.js';
+import { getProjectOverride } from './project-context.js';
 import { resolveResource, type ResolvableResource } from './resolve.js';
 
 interface Recoverable {
@@ -25,12 +26,18 @@ export function statusText(resource: Recoverable): string {
   if (!resource.delete_after) return statusColor(resource.status);
 
   return chalk.yellow(new Date(resource.delete_after).getTime() > Date.now()
-    ? `deleted, erased ${formatDate(resource.delete_after)}`
+    ? `deleted, will be erased ${formatDate(resource.delete_after)}`
     : `deleted, being erased (${resource.status})`);
 }
 
 export function deletePath(listPath: string, id: string, permanent: boolean | undefined): string {
   return `${listPath}/${id}${permanent ? '?permanent=true' : ''}`;
+}
+
+/** A command to type next, with this run's `--project` so that it finds the same resource. */
+function nextCommand(args: string): string {
+  const project = getProjectOverride();
+  return `danube ${project === null ? '' : `--project ${project} `}${args}`;
 }
 
 /** The output of an `rm` the server held instead of carrying out. */
@@ -45,7 +52,7 @@ export function reportScheduled(
   }
   const until = formatDate(response.delete_after!);
   succeed(`Deleted ${chalk.bold(target.name)}. It is erased on ${until}, and you are not charged for the wait unless you restore it.`);
-  console.log(`Restore it until then with: danube ${target.command} restore ${target.id}`);
+  console.log(`Restore it until then with: ${nextCommand(`${target.command} restore ${target.id}`)}`);
 }
 
 /** `<noun> restore <name-or-id>` */
@@ -55,7 +62,7 @@ export function createRestoreCommand(target: { noun: string; kind: string; listP
     .argument('<name-or-id>', `Exact ${target.noun} name or full ID`)
     .action(async (nameOrId: string) => {
       const api = await ApiClient.create();
-      const resource = await resolveResource<ResolvableResource>(api, target.listPath, target.kind, nameOrId, { exact: true });
+      const resource = await resolveResource<ResolvableResource & { delete_after?: string | null }>(api, target.listPath, target.kind, nameOrId, { exact: true });
       const spinner = isJsonMode() ? null : ora('Restoring...').start();
 
       let response: { message: string; status: string };
@@ -71,10 +78,17 @@ export function createRestoreCommand(target: { noun: string; kind: string; listP
         throw error;
       }
 
+      // The server answers 200 for a resource that was never deleted, and its message says "restored".
+      const nothing = resource.delete_after
+        ? null
+        : `${resource.name ?? resource.id} was not deleted, so there was nothing to take back. `
+          + `To bring back data from a snapshot: ${nextCommand(`${target.kind.toLowerCase()} snapshots restore <snapshot-id>`)}`;
+
       if (isJsonMode()) {
-        jsonOutput({ id: resource.id, status: response.status });
+        jsonOutput({ id: resource.id, status: response.status }, nothing ? [nothing] : []);
         return;
       }
-      spinner!.succeed(response.message);
+      if (nothing) spinner!.info(nothing);
+      else spinner!.succeed(response.message);
     });
 }

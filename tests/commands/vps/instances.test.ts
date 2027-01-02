@@ -330,6 +330,31 @@ describe('vps instances', () => {
       expect(mockDelete).toHaveBeenCalledWith('/api/v1/vps/vps-1');
     });
 
+    it('--permanent asks the server to erase at once', async () => {
+      mockGet.mockResolvedValueOnce({ data: [makeVps({ id: 'vps-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'destroying' });
+      await deleteCommand.parseAsync(['node', 'test', 'vps-1', '--force', '--permanent']);
+      expect(mockDelete).toHaveBeenCalledWith('/api/v1/vps/vps-1?permanent=true');
+    });
+
+    it('says how to restore a delete the server held', async () => {
+      mockGet.mockResolvedValueOnce({ data: [makeVps({ id: 'vps-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'scheduled', delete_after: '2099-01-04T18:20:00+00:00' });
+      await deleteCommand.parseAsync(['node', 'test', 'vps-1', '--force']);
+      expect(consoleLogSpy).toHaveBeenCalledWith('Restore it until then with: danube vps restore vps-1');
+    });
+
+    it('--json reports a held delete as scheduled', async () => {
+      const { setJsonMode } = await import('../../../src/lib/json-mode.js');
+      setJsonMode(true);
+      mockGet.mockResolvedValueOnce({ data: [makeVps({ id: 'vps-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'scheduled', delete_after: '2099-01-04T18:20:00+00:00' });
+      await deleteCommand.parseAsync(['node', 'test', 'vps-1', '--force']);
+      expect(JSON.parse(consoleLogSpy.mock.calls[0]![0] as string).data)
+        .toEqual({ status: 'scheduled', id: 'vps-1', delete_after: '2099-01-04T18:20:00+00:00' });
+      setJsonMode(false);
+    });
+
     it('cancels when user declines', async () => {
       mockGet.mockResolvedValueOnce({ data: [makeVps({ id: 'vps-1' })] });
       mockConfirm.mockResolvedValue(false);

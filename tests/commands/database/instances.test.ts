@@ -223,6 +223,17 @@ describe('database instances', () => {
       expect(consoleLogSpy).toHaveBeenCalledWith('Restore it until then with: danube database restore db-1');
     });
 
+    it('--json reports a held delete as scheduled', async () => {
+      const { setJsonMode } = await import('../../../src/lib/json-mode.js');
+      setJsonMode(true);
+      mockGet.mockResolvedValueOnce({ data: [makeDatabase({ id: 'db-1' })] });
+      mockDelete.mockResolvedValue({ message: 'ok', status: 'scheduled', delete_after: '2099-01-04T18:20:00+00:00' });
+      await rmCommand.parseAsync(['node', 'test', 'db-1', '--force']);
+      expect(JSON.parse(consoleLogSpy.mock.calls[0]![0] as string).data)
+        .toEqual({ status: 'scheduled', id: 'db-1', delete_after: '2099-01-04T18:20:00+00:00' });
+      setJsonMode(false);
+    });
+
     it('cancels when confirm returns false', async () => {
       mockGet.mockResolvedValueOnce({ data: [makeDatabase({ id: 'db-1' })] });
       mockConfirm.mockResolvedValue(false);
