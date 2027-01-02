@@ -6,11 +6,12 @@ import { input, select, password as passwordPrompt } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
+import { formatTable, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { canPrompt, promptOr, confirmDestruction } from '../../lib/interactive.js';
 import { ApiError, MissingFlagsError } from '../../lib/errors.js';
 import { deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
+import { deletePath, reportScheduled, statusText, type DeleteResponse } from '../../lib/delete-recovery.js';
 import { resolveAlias } from '../../lib/flag-alias.js';
 import type {
   VpsInstance,
@@ -115,7 +116,7 @@ export const lsCommand = new Command('ls')
     const rows = items.map(v => [
       v.id,
       v.name,
-      statusColor(v.status),
+      statusText(v),
       v.public_ip || '-',
       v.resource_profile,
       `${v.cpu_cores} ${v.cpu_allocation_type}${v.cpu_platform ? ` ${v.cpu_platform}` : ''}`,
@@ -304,7 +305,7 @@ export const getCommand = new Command('get')
     const lines: Array<[string, string]> = [
       ['ID', v.id],
       ['Name', v.name],
-      ['Status', statusColor(v.status)],
+      ['Status', statusText(v)],
       ['Plan', v.resource_profile],
       ['CPU', `${v.cpu_cores} cores (${v.cpu_allocation_type})`],
       ['Processor', v.cpu_platform ?? '-'],
@@ -374,13 +375,14 @@ export const deleteCommand = new Command('rm')
   .argument('<name-or-id>', 'Exact VPS name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
-  .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
+  .option('--permanent', 'Erase at once, with no time to restore it (also erases one already deleted)')
+  .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean; permanent?: boolean }) => {
     const api = await ApiClient.create();
     const instance = await resolveResource<VpsInstance>(api, '/api/v1/vps', 'VPS', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of VPS ${instance.name}`,
-      `Are you sure you want to delete VPS ${instance.name} (${instance.id})? This cannot be undone.`,
+      `Are you sure you want to ${opts.permanent ? 'permanently ' : ''}delete VPS ${instance.name} (${instance.id})? This cannot be undone.`,
       opts.force || opts.yes,
     );
     if (!proceed) {
@@ -390,7 +392,12 @@ export const deleteCommand = new Command('rm')
 
     const spinner = isJsonMode() ? null : ora('Deleting VPS instance...').start();
 
-    await api.delete<{ message: string }>(`/api/v1/vps/${instance.id}`);
+    const response = await api.delete<DeleteResponse>(deletePath('/api/v1/vps', instance.id, opts.permanent));
+
+    if (response?.status === 'scheduled') {
+      reportScheduled(response, { command: 'vps', id: instance.id, name: instance.name }, (message) => spinner!.succeed(message));
+      return;
+    }
 
     if (isJsonMode()) {
       jsonOutput({ status: 'deleted', id: instance.id });

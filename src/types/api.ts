@@ -399,6 +399,8 @@ export interface VpsInstance {
   currency?: string;
   /** Absent on a server without delete protection. */
   delete_protection?: boolean;
+  /** Set while a delete waits to be erased. Absent on a server without the recovery window. */
+  delete_after?: string | null;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;
@@ -583,6 +585,8 @@ export interface DatabaseInstance {
   currency?: string;
   /** Absent on a server without delete protection. */
   delete_protection?: boolean;
+  /** Set while a delete waits to be erased. Absent on a server without the recovery window. */
+  delete_after?: string | null;
   deployed_at: string | null;
   created_at: string;
   updated_at: string;

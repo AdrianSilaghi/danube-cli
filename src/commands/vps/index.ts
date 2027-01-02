@@ -5,6 +5,7 @@ import { createDiagnoseCommand, createEventsCommand } from '../../lib/diagnostic
 import { imagesCommand } from './images.js';
 import { snapshotsCommand } from './snapshots.js';
 import { createDeleteProtectionCommand } from '../../lib/delete-protection.js';
+import { createRestoreCommand } from '../../lib/delete-recovery.js';
 
 
 const diagnosticsTarget = { noun: 'VPS instance', kind: 'vps', listPath: '/api/v1/vps', resourcePath: (id: string) => `/api/v1/vps/${id}` };
@@ -17,6 +18,7 @@ export const vpsCommand = new Command('vps')
   .addCommand(getCommand)
   .addCommand(updateCommand)
   .addCommand(deleteCommand)
+  .addCommand(createRestoreCommand({ noun: 'VPS', kind: 'VPS', listPath: '/api/v1/vps' }))
   .addCommand(createDeleteProtectionCommand({
     noun: 'VPS',
     kind: 'VPS',

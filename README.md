@@ -330,7 +330,8 @@ minor counts as a major, per semver.
 | `danube vps create` | Create a new VPS (interactive or flags) |
 | `danube vps get <name-or-id>` | Show VPS details and connection info |
 | `danube vps update <name-or-id>` | Update VPS config (must be stopped) |
-| `danube vps rm <name-or-id>` | Delete a VPS instance |
+| `danube vps rm <name-or-id>` | Delete a VPS instance (`--permanent` erases at once) |
+| `danube vps restore <name-or-id>` | Take back a delete that is still waiting to be erased |
 | `danube vps delete-protection <name-or-id> on\|off` | While on, delete, reinstall and restore are refused (`create --delete-protection` sets it from the start) |
 | `danube vps start <name-or-id>` | Start a stopped VPS |
 | `danube vps stop <name-or-id>` | Stop a running VPS |
@@ -591,7 +592,8 @@ Managed MySQL / PostgreSQL / MariaDB with read-replica support.
 | `danube database create` | Create a new database (interactive or flags) |
 | `danube database get <name-or-id>` | Show database details |
 | `danube database update <name-or-id>` | Update resource profile or name |
-| `danube database rm <name-or-id>` | Delete a database instance |
+| `danube database rm <name-or-id>` | Delete a database instance (`--permanent` erases at once) |
+| `danube database restore <name-or-id>` | Take back a delete that is still waiting to be erased |
 | `danube database delete-protection <name-or-id> on\|off` | While on, delete and restore are refused (`create --delete-protection` sets it from the start) |
 | `danube database start <name-or-id>` | Start a stopped database |
 | `danube database stop <name-or-id>` | Stop a running database |

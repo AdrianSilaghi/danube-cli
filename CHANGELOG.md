@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### New
+
+- Delete recovery for VPS and databases, where the platform has it on for your project: `vps rm` and `database rm` delete, but nothing is erased for 72 hours. `rm` prints the date, `ls` and `get` show it, and `vps restore` or `database restore` takes the delete back. A restored one is not started, and the waiting time is then billed.
+- `vps rm --permanent` and `database rm --permanent` erase at once, also for one that is already deleted. A script that deletes and recreates under the same name needs it.
+- `--json` answers `{"status": "scheduled", "id", "delete_after"}` for a delete that is waiting. Without recovery, `rm` answers as before.
+
 ## 1.14.0
 
 ### New

@@ -5,10 +5,11 @@ import { input, select } from '@inquirer/prompts';
 import { ApiClient } from '../../lib/api-client.js';
 import { fetchAllPages } from '../../lib/paginate.js';
 import { resolveResource } from '../../lib/resolve.js';
-import { formatTable, statusColor, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
+import { formatTable, formatDate, printDetails, formatMonthlyCost, formatMoney } from '../../lib/output.js';
 import { isJsonMode, jsonOutput } from '../../lib/json-mode.js';
 import { promptOr, confirmDestruction } from '../../lib/interactive.js';
 import { deleteProtectionLines, reportCreated } from '../../lib/delete-protection.js';
+import { deletePath, reportScheduled, statusText, type DeleteResponse } from '../../lib/delete-recovery.js';
 import type { DatabaseInstance, DatabaseProvider, DatabasePlanInfo, PlansResponse } from '../../types/api.js';
 
 const DATABASE_DATACENTERS = ['fsn1', 'nbg1', 'hel1'];
@@ -34,7 +35,7 @@ export const lsCommand = new Command('ls')
       d.id,
       d.name,
       d.provider?.type ?? '-',
-      statusColor(d.status),
+      statusText(d),
       d.resource_profile,
       `${(d.memory_size_mb / 1024).toFixed(2)} GB`,
       `${d.storage_size_gb} GB`,
@@ -138,7 +139,7 @@ export const getCommand = new Command('get')
     const lines: Array<[string, string]> = [
       ['ID', d.id],
       ['Name', d.name],
-      ['Status', statusColor(d.status)],
+      ['Status', statusText(d)],
       ['Engine', d.provider?.type ?? '-'],
       ['Version', d.version ?? '-'],
       ['Profile', d.resource_profile],
@@ -195,13 +196,14 @@ export const rmCommand = new Command('rm')
   .argument('<name-or-id>', 'Exact database instance name or ID')
   .option('-f, --force', 'Skip confirmation')
   .option('-y, --yes', 'Alias for --force')
-  .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean }) => {
+  .option('--permanent', 'Erase at once, with no time to restore it (also erases one already deleted)')
+  .action(async (nameOrId: string, opts: { force?: boolean; yes?: boolean; permanent?: boolean }) => {
     const api = await ApiClient.create();
     const instance = await resolveResource<DatabaseInstance>(api, '/api/v1/database', 'database', nameOrId, { exact: true });
 
     const proceed = await confirmDestruction(
       `deletion of database ${instance.name}`,
-      `Are you sure you want to delete database ${instance.name} (${instance.id})? This cannot be undone.`,
+      `Are you sure you want to ${opts.permanent ? 'permanently ' : ''}delete database ${instance.name} (${instance.id})? This cannot be undone.`,
       opts.force || opts.yes,
     );
     if (!proceed) {
@@ -210,7 +212,12 @@ export const rmCommand = new Command('rm')
     }
 
     const spinner = isJsonMode() ? null : ora('Deleting database instance...').start();
-    await api.delete<{ message: string; status: string }>(`/api/v1/database/${instance.id}`);
+    const response = await api.delete<DeleteResponse>(deletePath('/api/v1/database', instance.id, opts.permanent));
+
+    if (response?.status === 'scheduled') {
+      reportScheduled(response, { command: 'database', id: instance.id, name: instance.name }, (message) => spinner!.succeed(message));
+      return;
+    }
 
     if (isJsonMode()) {
       jsonOutput({ status: 'destroying', id: instance.id });
